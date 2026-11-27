@@ -6,6 +6,12 @@ namespace GogOssLibraryNS.Models
     {
         public Depot depot { get; set; } = new();
 
+        public class DepotFileInfo
+        {
+            public long size { get; set; }
+            public int totalChunks { get; set; }
+        }
+
         public class Depot
         {
             public List<Item> items { get; set; } = new List<Item>();

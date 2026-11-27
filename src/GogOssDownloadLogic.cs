@@ -1063,7 +1063,7 @@ namespace GogOssLibraryNS
             long initialDiskBytesLocal = 0;
             long initialNetworkBytesLocal = 0;
 
-            var fileExpectedSizes = new ConcurrentDictionary<string, long>();
+            var filesToCreate = new ConcurrentDictionary<string, GogDepot.DepotFileInfo>();
 
             var tempDir = Path.Combine(fullInstallPath, ".Downloader_temp");
             if (!Directory.Exists(tempDir))
@@ -1125,7 +1125,7 @@ namespace GogOssLibraryNS
                             File.WriteAllBytes(filePath, Array.Empty<byte>());
                         }
 
-                        fileExpectedSizes.TryAdd(filePath, 0);
+                        filesToCreate.TryAdd(filePath, new GogDepot.DepotFileInfo() { size = 0, totalChunks = 1 });
                         continue;
                     }
 
@@ -1152,7 +1152,7 @@ namespace GogOssLibraryNS
                         initialNetworkBytesLocal += expectedFileSize;
                     }
 
-                    fileExpectedSizes.TryAdd(filePath, expectedFileSize);
+                    filesToCreate.TryAdd(filePath, new GogDepot.DepotFileInfo() { size = expectedFileSize, totalChunks = 1 });
                 }
             }
 
@@ -1258,8 +1258,7 @@ namespace GogOssLibraryNS
 
                             sfcPos += chunkSize;
                         }
-
-                        fileExpectedSizes.TryAdd(sfcFilePath, sfcTotalDecSize);
+                        filesToCreate.TryAdd(sfcFilePath, new GogDepot.DepotFileInfo() { size = sfcTotalDecSize, totalChunks = chunks.Count });
                         writeSemaphores.TryAdd(sfcFilePath, new SemaphoreSlim(1));
                     }
                 }
@@ -1344,7 +1343,7 @@ namespace GogOssLibraryNS
                             File.WriteAllBytes(filePath, Array.Empty<byte>());
                         }
 
-                        fileExpectedSizes.TryAdd(filePath, 0);
+                        filesToCreate.TryAdd(filePath, new GogDepot.DepotFileInfo() { size = 0, totalChunks = depot.chunks.Count });
                         continue;
                     }
 
@@ -1358,7 +1357,7 @@ namespace GogOssLibraryNS
                         totalCompressedSize += expectedFileCompressedSize;
                     }
 
-                    fileExpectedSizes.TryAdd(filePath, expectedFileSize);
+                    filesToCreate.TryAdd(filePath, new GogDepot.DepotFileInfo() { size = expectedFileSize, totalChunks = depot.chunks.Count });
 
                     long currentFileSize = File.Exists(filePath) ? new FileInfo(filePath).Length : 0;
                     long pos = 0;
@@ -1442,14 +1441,8 @@ namespace GogOssLibraryNS
 
             // STEP 2: Producer – Downloader (Fetch and Decompress to Channel)
             //
-            foreach (var downloadJob in downloadJobs)
-            {
-                await downloadChannel.Writer.WriteAsync(downloadJob).ConfigureAwait(false);
-            }
-            downloadChannel.Writer.Complete();
-            downloadJobs = null;
             var downloadWorkers = Enumerable.Range(0, downloadWorkerCount)
-                   .Select(async workerId =>
+                .Select(async workerId =>
                 {
                     while (await downloadChannel.Reader.WaitToReadAsync(token).ConfigureAwait(false))
                     {
@@ -1459,6 +1452,20 @@ namespace GogOssLibraryNS
                         }
                     }
                 }).ToArray();
+
+            foreach (var downloadJob in downloadJobs)
+            {
+                var preallocFile = downloadJob.filePath + ".download";
+                if (!File.Exists(preallocFile))
+                {
+                    using var fs = new FileStream(preallocFile, FileMode.Create, FileAccess.Write, FileShare.None);
+                    fs.SetLength(filesToCreate[downloadJob.filePath].size);
+                }
+                await downloadChannel.Writer.WriteAsync(downloadJob).ConfigureAwait(false);
+            }
+            downloadChannel.Writer.Complete();
+            downloadJobs = null;
+
 
             async Task DownloadChunk((string filePath, long offset, GogDepot.Chunk chunk, DepotFileType depotFileType, string productId) job)
             {
@@ -1768,8 +1775,6 @@ namespace GogOssLibraryNS
                                               while (ioChannel.Reader.TryRead(out var item))
                                               {
                                                   token.ThrowIfCancellationRequested();
-                                                  var fileWriteSemaphore = writeSemaphores[item.FilePath];
-                                                  await fileWriteSemaphore.WaitAsync(token).ConfigureAwait(false);
                                                   Interlocked.Increment(ref activeDiskers);
 
                                                   try
@@ -1796,7 +1801,7 @@ namespace GogOssLibraryNS
                                                           bigDepot.version == 2;
 
                                                       using (sourceStream)
-                                                      using (var outFs = new FileStream(item.FilePath, FileMode.OpenOrCreate,
+                                                      using (var outFs = new FileStream(item.FilePath + ".download", FileMode.Open,
                                                                  FileAccess.Write, FileShare.ReadWrite,
                                                                  bufferSize, FileOptions.Asynchronous))
                                                       {
@@ -1859,60 +1864,64 @@ namespace GogOssLibraryNS
                                                           }
                                                       }
 
-                                                      // SFC File Extraction
-                                                      if (isSfcContainer && fileExpectedSizes.TryGetValue(item.FilePath, out long expectedSfcSize) && expectedSfcSize == new FileInfo(item.FilePath).Length)
+                                                      if (filesToCreate[item.FilePath].totalChunks == resumeState.State.Files[item.FilePath].Values.Count)
                                                       {
-                                                          var sfcDepot = Path.GetFileName(item.FilePath).Replace($"{sfcContainerBaseName}_", "").Replace(".bin", "");
-                                                          var matchingSfcJobs = sfcExtractionJobs.Where(kvp => kvp.Key == sfcDepot);
+                                                          File.Move($"{item.FilePath}.download", item.FilePath);
 
-                                                          using (var inFs = new FileStream(item.FilePath, FileMode.Open,
-                                                                                FileAccess.Read, FileShare.None, bufferSize,
-                                                                                FileOptions.SequentialScan))
+                                                          // SFC File Extraction
+                                                          if (isSfcContainer && filesToCreate.TryGetValue(item.FilePath, out GogDepot.DepotFileInfo depotFileInfo) && depotFileInfo.size == new FileInfo(item.FilePath).Length)
                                                           {
-                                                              foreach (var matchingSfcJob in matchingSfcJobs)
+                                                              var sfcDepot = Path.GetFileName(item.FilePath).Replace($"{sfcContainerBaseName}_", "").Replace(".bin", "");
+                                                              var matchingSfcJobs = sfcExtractionJobs.Where(kvp => kvp.Key == sfcDepot);
+
+                                                              using (var inFs = new FileStream(item.FilePath, FileMode.Open,
+                                                                                    FileAccess.Read, FileShare.None, bufferSize,
+                                                                                    FileOptions.SequentialScan))
                                                               {
-                                                                  foreach (var sfcFile in matchingSfcJob.Value)
+                                                                  foreach (var matchingSfcJob in matchingSfcJobs)
                                                                   {
-                                                                      var sfcRef = sfcFile.sfcRef;
-                                                                      using (var outFs = new FileStream(sfcFile.filePath, FileMode.Create,
-                                                                          FileAccess.Write, FileShare.None, bufferSize,
-                                                                          FileOptions.Asynchronous))
+                                                                      foreach (var sfcFile in matchingSfcJob.Value)
                                                                       {
-                                                                          inFs.Seek(sfcRef.offset, SeekOrigin.Begin);
-
-                                                                          long expectedSize = (long)sfcRef.size;
-                                                                          long remaining = expectedSize;
-
-                                                                          await RentAndUsePool(bufferSize, async consumerBuffer =>
+                                                                          var sfcRef = sfcFile.sfcRef;
+                                                                          using (var outFs = new FileStream(sfcFile.filePath, FileMode.Create,
+                                                                              FileAccess.Write, FileShare.None, bufferSize,
+                                                                              FileOptions.Asynchronous))
                                                                           {
-                                                                              while (remaining > 0)
+                                                                              inFs.Seek(sfcRef.offset, SeekOrigin.Begin);
+
+                                                                              long expectedSize = (long)sfcRef.size;
+                                                                              long remaining = expectedSize;
+
+                                                                              await RentAndUsePool(bufferSize, async consumerBuffer =>
                                                                               {
-                                                                                  int read = await inFs.ReadAsync(consumerBuffer, 0,
-                                                                                          (int)Math.Min(remaining,
-                                                                                              consumerBuffer.Length),
-                                                                                          token)
-                                                                                     .ConfigureAwait(false);
-
-                                                                                  if (read == 0)
+                                                                                  while (remaining > 0)
                                                                                   {
-                                                                                      throw new EndOfStreamException(
-                                                                                          "Unexpected end of container file: Premature EOF encountered.");
+                                                                                      int read = await inFs.ReadAsync(consumerBuffer, 0,
+                                                                                              (int)Math.Min(remaining,
+                                                                                                  consumerBuffer.Length),
+                                                                                              token)
+                                                                                         .ConfigureAwait(false);
+
+                                                                                      if (read == 0)
+                                                                                      {
+                                                                                          throw new EndOfStreamException(
+                                                                                              "Unexpected end of container file: Premature EOF encountered.");
+                                                                                      }
+
+                                                                                      await outFs.WriteAsync(consumerBuffer, 0, read, token)
+                                                                                         .ConfigureAwait(false);
+
+                                                                                      Interlocked.Add(ref totalDiskBytes, read);
+                                                                                      remaining -= read;
                                                                                   }
-
-                                                                                  await outFs.WriteAsync(consumerBuffer, 0, read, token)
-                                                                                     .ConfigureAwait(false);
-
-                                                                                  Interlocked.Add(ref totalDiskBytes, read);
-                                                                                  remaining -= read;
-                                                                              }
-                                                                          })
-                                                                             .ConfigureAwait(false);
+                                                                              })
+                                                                                 .ConfigureAwait(false);
+                                                                          }
                                                                       }
                                                                   }
                                                               }
+                                                              File.Delete(item.FilePath);
                                                           }
-
-                                                          File.Delete(item.FilePath);
                                                       }
                                                   }
                                                   catch (OperationCanceledException)
@@ -1927,14 +1936,6 @@ namespace GogOssLibraryNS
                                                   }
                                                   finally
                                                   {
-                                                      try
-                                                      {
-                                                          fileWriteSemaphore.Release();
-                                                      }
-                                                      catch
-                                                      {
-                                                      }
-
                                                       try
                                                       {
                                                           if (item.ChunkBuffer != null)
