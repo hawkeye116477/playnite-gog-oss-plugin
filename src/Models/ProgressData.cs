@@ -6,9 +6,7 @@
         public long DiskBytes { get; set; }
         public long TotalBytes { get; set; }
         public long TotalCompressedBytes { get; set; }
-        public int ActiveDownloadWorkers { get; set; }
-        public int ActiveDiskWorkers { get; set; }
-        public long InitialNetworkBytes { get; set; }
+        public long InitialNetworkBytes { get; set;}
         public long InitialDiskBytes { get; set; }
         public double Eta { get; set; }
         public double DownloadSpeed { get; set; }
