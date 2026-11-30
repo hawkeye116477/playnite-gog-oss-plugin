@@ -1002,8 +1002,6 @@ namespace GogOssLibraryNS
 
             var sfcHashesToDownload = new HashSet<string>();
 
-            var writeSemaphores = new ConcurrentDictionary<string, SemaphoreSlim>();
-
             var downloadJobs = new List<(string filePath, long offset, GogDepot.Chunk chunk, DepotFileType depotFileType, string productId)>();
 
             var downloadChannel = Channel.CreateUnbounded<(string filePath, long offset, GogDepot.Chunk chunk, DepotFileType depotFileType, string productId)>(new UnboundedChannelOptions()
@@ -1067,8 +1065,6 @@ namespace GogOssLibraryNS
                     {
                         continue;
                     }
-
-                    writeSemaphores.TryAdd(filePath, new SemaphoreSlim(1));
 
                     long expectedFileSize = file.size;
 
@@ -1141,7 +1137,6 @@ namespace GogOssLibraryNS
                                          .Add((fullSmallFilePath, depotItem.sfcRef));
 
                         Directory.CreateDirectory(Path.GetDirectoryName(fullSmallFilePath)!);
-                        writeSemaphores.TryAdd(fullSmallFilePath, new SemaphoreSlim(1));
                     }
                     else
                     {
@@ -1213,7 +1208,6 @@ namespace GogOssLibraryNS
                             sfcPos += chunkSize;
                         }
                         filesToCreate.TryAdd(sfcFilePath, new GogDepot.DepotFileInfo() { size = sfcTotalDecSize, totalChunks = chunks.Count });
-                        writeSemaphores.TryAdd(sfcFilePath, new SemaphoreSlim(1));
                     }
                 }
 
@@ -1274,11 +1268,6 @@ namespace GogOssLibraryNS
                     }
 
                     Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-
-                    if (depot.sfcRef == null || !shouldDownloadSfc)
-                    {
-                        writeSemaphores.TryAdd(filePath, new SemaphoreSlim(1));
-                    }
 
                     long expectedFileSize;
                     if (depot.sfcRef != null && shouldDownloadSfc)
@@ -1801,17 +1790,6 @@ namespace GogOssLibraryNS
             //
             // STEP 4: Cleanup
             //
-            foreach (var s in writeSemaphores.Values)
-            {
-                try
-                {
-                    s.Dispose();
-                }
-                catch
-                {
-                }
-            }
-
             try
             {
                 if (Directory.Exists(tempDir))
