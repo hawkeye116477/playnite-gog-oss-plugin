@@ -6,7 +6,7 @@ Packages:
     PackageUrl: https://github.com/hawkeye116477/playnite-gog-oss-plugin/releases/download/1.13.0/GogOssLibrary_1_13_0.pext
     Changelog:
       - Improved downloading, reduced memory usage
-      - 'Note: due to changes, resuming downloads from previous version may not work
+      - 'Note: due to changes, resuming downloads from previous plugin version may not work
         properly'
   - Version: 1.12.1
     RequiredApiVersion: 6.14.0
