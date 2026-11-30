@@ -648,12 +648,9 @@ namespace GogOssLibraryNS
             var downloadWorkers = Enumerable.Range(0, downloadWorkerCount)
                 .Select(async workerId =>
                 {
-                    while (await downloadChannel.Reader.WaitToReadAsync(token).ConfigureAwait(false))
+                    await foreach (var job in downloadChannel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                     {
-                        while (downloadChannel.Reader.TryRead(out var job))
-                        {
-                            await DownloadFile(job).ConfigureAwait(false);
-                        }
+                        await DownloadFile(job).ConfigureAwait(false);
                     }
                 }).ToArray();
 
@@ -1398,12 +1395,9 @@ namespace GogOssLibraryNS
             var downloadWorkers = Enumerable.Range(0, downloadWorkerCount)
                 .Select(async workerId =>
                 {
-                    while (await downloadChannel.Reader.WaitToReadAsync(token).ConfigureAwait(false))
+                    await foreach (var job in downloadChannel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                     {
-                        while (downloadChannel.Reader.TryRead(out var job))
-                        {
-                            await DownloadChunk(job).ConfigureAwait(false);
-                        }
+                        await DownloadChunk(job).ConfigureAwait(false);
                     }
                 }).ToArray();
 
@@ -1683,99 +1677,96 @@ namespace GogOssLibraryNS
                     var patchesWorkers = Enumerable.Range(0, patchesWorkerCount)
                     .Select(async workerId =>
                     {
-                        while (await patchesChannel.Reader.WaitToReadAsync(token).ConfigureAwait(false))
+                        await foreach (var diff in patchesChannel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                         {
-                            while (patchesChannel.Reader.TryRead(out var diff))
+                            token.ThrowIfCancellationRequested();
+                            string sourceRel = diff.path_source ?? "";
+                            string targetRel = diff.path_target ?? diff.path ?? sourceRel;
+
+                            string sourcePath = Path.Combine(fullInstallPath, sourceRel.TrimStart('\\', '/'));
+                            string finalTargetPath = Path.Combine(fullInstallPath, targetRel.TrimStart('\\', '/'));
+
+                            var targetLock = targetFileSemaphores.GetOrAdd(finalTargetPath, _ => new SemaphoreSlim(1, 1));
+
+                            string patchedTempPath = "";
+
+                            await targetLock.WaitAsync(token).ConfigureAwait(false);
+
+                            try
                             {
-                                token.ThrowIfCancellationRequested();
-                                string sourceRel = diff.path_source ?? "";
-                                string targetRel = diff.path_target ?? diff.path ?? sourceRel;
+                                string md5part = diff.md5 ?? Guid.NewGuid().ToString();
+                                string deltaTempPath = Path.Combine(tempDir, $"{md5part}.patch");
 
-                                string sourcePath = Path.Combine(fullInstallPath, sourceRel.TrimStart('\\', '/'));
-                                string finalTargetPath = Path.Combine(fullInstallPath, targetRel.TrimStart('\\', '/'));
+                                if (!File.Exists(deltaTempPath))
+                                {
+                                    throw new FileNotFoundException($"Expected delta not found in temp: {deltaTempPath}");
+                                }
 
-                                var targetLock = targetFileSemaphores.GetOrAdd(finalTargetPath, _ => new SemaphoreSlim(1, 1));
+                                var expectedPatchSize = diff.chunks.Sum(c => (long)c.size);
+                                if (new FileInfo(deltaTempPath).Length != expectedPatchSize)
+                                {
+                                    File.Delete(deltaTempPath);
+                                    throw new Exception($"{deltaTempPath} patch file hasn't expected size, so it was removed. Please restart downloading.");
+                                }
 
-                                string patchedTempPath = "";
+                                if (!File.Exists(sourcePath))
+                                {
+                                    throw new FileNotFoundException(
+                                        $"Source file required for DepotDiff patch not found: {sourcePath}");
+                                }
 
-                                await targetLock.WaitAsync(token).ConfigureAwait(false);
+                                patchedTempPath = Path.Combine(tempDir, Guid.NewGuid() + ".patched");
 
                                 try
                                 {
-                                    string md5part = diff.md5 ?? Guid.NewGuid().ToString();
-                                    string deltaTempPath = Path.Combine(tempDir, $"{md5part}.patch");
+                                    ulong previousWritten = 0;
 
-                                    if (!File.Exists(deltaTempPath))
+                                    VcdiffPatch.ProgressCallback patchCallback = (writtenBytes, totalBytes) =>
                                     {
-                                        throw new FileNotFoundException($"Expected delta not found in temp: {deltaTempPath}");
+                                        ulong delta = writtenBytes - previousWritten;
+                                        previousWritten = writtenBytes;
+                                        Interlocked.Add(ref totalDiskBytes, (long)delta);
+                                    };
+
+                                    var patchingResult = VcdiffPatch.start_patching(sourcePath, deltaTempPath, patchedTempPath,
+                                        (UIntPtr)(64 * 1024 * 1024), patchCallback);
+                                    if (patchingResult != 0)
+                                    {
+                                        throw new Exception(
+                                            $"Failed to apply xdelta3 patch for delta '{deltaTempPath}'. Error code: {patchingResult}.");
                                     }
 
-                                    var expectedPatchSize = diff.chunks.Sum(c => (long)c.size);
-                                    if (new FileInfo(deltaTempPath).Length != expectedPatchSize)
+                                    if (File.Exists(patchedTempPath))
                                     {
-                                        File.Delete(deltaTempPath);
-                                        throw new Exception($"{deltaTempPath} patch file hasn't expected size, so it was removed. Please restart downloading.");
-                                    }
-
-                                    if (!File.Exists(sourcePath))
-                                    {
-                                        throw new FileNotFoundException(
-                                            $"Source file required for DepotDiff patch not found: {sourcePath}");
-                                    }
-
-                                    patchedTempPath = Path.Combine(tempDir, Guid.NewGuid() + ".patched");
-
-                                    try
-                                    {
-                                        ulong previousWritten = 0;
-
-                                        VcdiffPatch.ProgressCallback patchCallback = (writtenBytes, totalBytes) =>
+                                        Directory.CreateDirectory(Path.GetDirectoryName(finalTargetPath) ?? fullInstallPath);
+                                        if (File.Exists(finalTargetPath))
                                         {
-                                            ulong delta = writtenBytes - previousWritten;
-                                            previousWritten = writtenBytes;
-                                            Interlocked.Add(ref totalDiskBytes, (long)delta);
-                                        };
-
-                                        var patchingResult = VcdiffPatch.start_patching(sourcePath, deltaTempPath, patchedTempPath,
-                                            (UIntPtr)(64 * 1024 * 1024), patchCallback);
-                                        if (patchingResult != 0)
-                                        {
-                                            throw new Exception(
-                                                $"Failed to apply xdelta3 patch for delta '{deltaTempPath}'. Error code: {patchingResult}.");
+                                            await Helpers.WaitForFileRelease(finalTargetPath);
+                                            File.Delete(finalTargetPath);
                                         }
-
-                                        if (File.Exists(patchedTempPath))
-                                        {
-                                            Directory.CreateDirectory(Path.GetDirectoryName(finalTargetPath) ?? fullInstallPath);
-                                            if (File.Exists(finalTargetPath))
-                                            {
-                                                await Helpers.WaitForFileRelease(finalTargetPath);
-                                                File.Delete(finalTargetPath);
-                                            }
-                                            await Helpers.WaitForFileRelease(patchedTempPath);
-                                            File.Move(patchedTempPath, finalTargetPath);
-                                        }
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        logger.Error(ex, $"Failed to apply xdelta3 patch for delta '{deltaTempPath}'.");
-                                        throw;
+                                        await Helpers.WaitForFileRelease(patchedTempPath);
+                                        File.Move(patchedTempPath, finalTargetPath);
                                     }
                                 }
-                                finally
+                                catch (Exception ex)
                                 {
-                                    try
-                                    {
-                                        if (File.Exists(patchedTempPath))
-                                        {
-                                            File.Delete(patchedTempPath);
-                                        }
-                                    }
-                                    catch
-                                    {
-                                    }
-                                    targetLock.Release();
+                                    logger.Error(ex, $"Failed to apply xdelta3 patch for delta '{deltaTempPath}'.");
+                                    throw;
                                 }
+                            }
+                            finally
+                            {
+                                try
+                                {
+                                    if (File.Exists(patchedTempPath))
+                                    {
+                                        File.Delete(patchedTempPath);
+                                    }
+                                }
+                                catch
+                                {
+                                }
+                                targetLock.Release();
                             }
                         }
                     }).ToArray();
