@@ -495,7 +495,6 @@ namespace GogOssLibraryNS
             downloadTask.progress = currentPercentProgress;
         }
 
-
         private async Task DownloadNonGames(
             CancellationToken token,
             GogDepot.Depot bigDepot,
@@ -1673,7 +1672,7 @@ namespace GogOssLibraryNS
                 }
             }
 
-            // STEP 4: Patching
+            // STEP 3: Patching
             var allItems = bigDepot.items.Concat(sfcFiles).ToList();
             if (allItems != null && allItems.Count > 0)
             {
@@ -1830,7 +1829,7 @@ namespace GogOssLibraryNS
 
 
             //
-            // STEP 5: Cleanup
+            // STEP 4: Cleanup
             //
             foreach (var s in writeSemaphores.Values)
             {
@@ -1869,7 +1868,6 @@ namespace GogOssLibraryNS
                 logger.Error(ex, "An error occurred during final cleanup.");
             }
         }
-
 
         public async Task StartDownload(UnifiedDownload downloadTask)
         {
