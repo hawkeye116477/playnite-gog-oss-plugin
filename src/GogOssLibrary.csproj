@@ -101,7 +101,6 @@
     <Compile Include="Models\GogBuildsData.cs" />
     <Compile Include="Models\GogDepot.cs" />
     <Compile Include="Models\LibraryGameDetailsResponse.cs" />
-    <Compile Include="Models\OldDownloadManagerData.cs" />
     <Compile Include="Models\OverlayInstalled.cs" />
     <Compile Include="Models\PatchResponse.cs" />
     <Compile Include="Models\GogOwned.cs" />
