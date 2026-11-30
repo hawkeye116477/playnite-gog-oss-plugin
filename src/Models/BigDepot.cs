@@ -6,7 +6,6 @@ namespace GogOssLibraryNS.Models
     // This will be v2
     public class BigDepot
     {
-        public int version { get; set; }
         public string overlayVersion { get; set; }
         public string webVersion { get; set; }
         public Dictionary<string, BigDepotEntry> entries { get; set; } = new();
@@ -14,7 +13,8 @@ namespace GogOssLibraryNS.Models
 
     public class BigDepotEntry
     {
-        public List<Chunk> chunks { get; set; } = new List<Chunk>();
+        public string path { get; set; } = "";
+        public List<Chunk> chunks { get; set; }
         public EntryType type { get; set; } = EntryType.File;
         public List<string> flags { get; set; }
         public string checksum { get; set; } = "";
@@ -25,6 +25,9 @@ namespace GogOssLibraryNS.Models
         public string productId { get; set; }
         public long offset { get; set; }
         public string url { get; set; }
+        public long totalSize { get; set; } = 0;
+        public long totalCompressedSize { get; set; } = 0;
+        public int manifestVersion = 2;
     }
 
     public enum EntryType
