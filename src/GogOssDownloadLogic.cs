@@ -517,15 +517,18 @@ namespace GogOssLibraryNS
                 tokens = gogAccountClient.LoadTokens();
             }
 
-            using var downloadSemaphore = new SemaphoreSlim(maxParallel);
-            var writeSemaphores = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
+            var downloadWorkerCount = maxParallel;
+            var downloadChannel = Channel.CreateUnbounded<(string filePath, long size, string url, string hash)>(new UnboundedChannelOptions()
+            {
+                SingleReader = false,
+                SingleWriter = false,
+            });
+            var jobs = new List<(string filePath, long size, string url, string hash)>();
 
             // Producer-consumer ioChannel
             var ioChannel = Channel
                .CreateUnbounded<(string filePath, long length, string tempFilePath, long allocatedBytes, bool isCompressed, string hash)>(
                 );
-
-            var jobs = new List<(string filePath, long size, string url, string hash)>();
 
             totalCompressedSize = 0;
             long initialNetworkBytesLocal = 0;
@@ -596,7 +599,6 @@ namespace GogOssLibraryNS
                     Directory.CreateDirectory(targetDirectory);
                 }
 
-                writeSemaphores.TryAdd(depotFilePath, new SemaphoreSlim(1));
                 long expectedFileSize = file.size;
 
                 if (downloadItemType is not DownloadItemType.Extra)
@@ -643,135 +645,136 @@ namespace GogOssLibraryNS
             //
             // STEP 2: Producer – Downloader (Fetch and Decompress to Channel)
             //
-            var downloadTasks = jobs.Select(async job =>
-                                     {
-                                         bool slotAcquired = false;
-                                         long allocatedBytes = 0;
-                                         string tempFilePath = null;
+            var downloadWorkers = Enumerable.Range(0, downloadWorkerCount)
+                .Select(async workerId =>
+                {
+                    while (await downloadChannel.Reader.WaitToReadAsync(token).ConfigureAwait(false))
+                    {
+                        while (downloadChannel.Reader.TryRead(out var job))
+                        {
+                            await DownloadFile(job).ConfigureAwait(false);
+                        }
+                    }
+                }).ToArray();
 
-                                         try
-                                         {
-                                             await downloadSemaphore.WaitAsync(token).ConfigureAwait(false);
-                                             slotAcquired = true;
 
-                                             long compressedSize = job.size;
+            foreach (var downloadJob in jobs)
+            {
+                await downloadChannel.Writer.WriteAsync(downloadJob).ConfigureAwait(false);
+            }
+            downloadChannel.Writer.Complete();
+            jobs = null;
 
-                                             bool isCompressed = false;
-                                             if (downloadItemType == DownloadItemType.Overlay)
-                                             {
-                                                 isCompressed = true;
-                                             }
+            async Task DownloadFile((string filePath, long size, string url, string hash) job)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+                long allocatedBytes = 0;
+                string tempFilePath = null;
 
-                                             string effectiveFilePath = job.filePath;
-                                             try
-                                             {
-                                                 long resumeStartByte = 0;
-                                                 if (downloadItemType == DownloadItemType.Overlay && job.url.Contains(".zip"))
-                                                 {
-                                                     tempFilePath = Path.Combine(tempDir, job.filePath + ".zip");
-                                                 }
-                                                 else
-                                                 {
-                                                     tempFilePath = Path.Combine(tempDir, effectiveFilePath);
-                                                 }
+                long compressedSize = job.size;
 
-                                                 using var request = new HttpRequestMessage(HttpMethod.Get, job.url);
-                                                 request.Headers.Add("Authorization", $"Bearer {tokens.access_token}");
+                bool isCompressed = false;
+                if (downloadItemType == DownloadItemType.Overlay)
+                {
+                    isCompressed = true;
+                }
 
-                                                 if (File.Exists(tempFilePath))
-                                                 {
-                                                     resumeStartByte = new FileInfo(tempFilePath).Length;
-                                                     if (resumeStartByte >= compressedSize)
-                                                     {
-                                                         await ioChannel.Writer
-                                                                      .WriteAsync(
-                                                                           (job.filePath, resumeStartByte, tempFilePath, 0, isCompressed,
-                                                                            job.hash), token)
-                                                                      .ConfigureAwait(false);
-                                                         return;
-                                                     }
-                                                     else if (resumeStartByte > 0)
-                                                     {
-                                                         request.Headers.Range = new RangeHeaderValue(resumeStartByte, compressedSize - 1);
-                                                     }
-                                                 }
+                string effectiveFilePath = job.filePath;
+                try
+                {
+                    long resumeStartByte = 0;
+                    if (downloadItemType == DownloadItemType.Overlay && job.url.Contains(".zip"))
+                    {
+                        tempFilePath = Path.Combine(tempDir, job.filePath + ".zip");
+                    }
+                    else
+                    {
+                        tempFilePath = Path.Combine(tempDir, effectiveFilePath);
+                    }
 
-                                                 var tempFileDir = Path.GetDirectoryName(tempFilePath);
-                                                 if (!string.IsNullOrEmpty(tempFileDir))
-                                                 {
-                                                     Directory.CreateDirectory(tempFileDir);
-                                                 }
+                    using var request = new HttpRequestMessage(HttpMethod.Get, job.url);
+                    request.Headers.Add("Authorization", $"Bearer {tokens.access_token}");
 
-                                                 using var response = await client
-                                                                           .SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
-                                                                                token)
-                                                                           .ConfigureAwait(false);
-                                                 response.EnsureSuccessStatusCode();
+                    if (File.Exists(tempFilePath))
+                    {
+                        resumeStartByte = new FileInfo(tempFilePath).Length;
+                        if (resumeStartByte >= compressedSize)
+                        {
+                            await ioChannel.Writer
+                                         .WriteAsync(
+                                              (job.filePath, resumeStartByte, tempFilePath, 0, isCompressed,
+                                               job.hash), token)
+                                         .ConfigureAwait(false);
+                            return;
+                        }
+                        else if (resumeStartByte > 0)
+                        {
+                            request.Headers.Range = new RangeHeaderValue(resumeStartByte, compressedSize - 1);
+                        }
+                    }
 
-                                                 long actualFileSize = 0;
-                                                 await RentAndUsePool(bufferSize, async buffer =>
-                                                     {
-                                                         using var networkStream =
-                                                             await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                                                         FileMode fileMode = resumeStartByte > 0 ? FileMode.Append : FileMode.Create;
+                    var tempFileDir = Path.GetDirectoryName(tempFilePath);
+                    if (!string.IsNullOrEmpty(tempFileDir))
+                    {
+                        Directory.CreateDirectory(tempFileDir);
+                    }
 
-                                                         using (var tempFs = new FileStream(tempFilePath, fileMode, FileAccess.Write,
-                                                                    FileShare.None, bufferSize,
-                                                                    FileOptions.Asynchronous | FileOptions.SequentialScan))
-                                                         {
-                                                             int bytesRead;
-                                                             while ((bytesRead = await networkStream.ReadAsync(buffer, 0, bufferSize, token)
-                                                                       .ConfigureAwait(false)) > 0)
-                                                             {
-                                                                 Interlocked.Add(ref totalNetworkBytes, bytesRead);
-                                                                 await tempFs.WriteAsync(buffer, 0, bytesRead, token).ConfigureAwait(false);
-                                                             }
+                    using var response = await client
+                                              .SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
+                                                   token)
+                                              .ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
 
-                                                             actualFileSize = tempFs.Length;
-                                                         }
-                                                     })
-                                                    .ConfigureAwait(false);
+                    long actualFileSize = 0;
+                    await RentAndUsePool(bufferSize, async buffer =>
+                    {
+                        using var networkStream =
+                            await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                        FileMode fileMode = resumeStartByte > 0 ? FileMode.Append : FileMode.Create;
 
-                                                 await ioChannel.Writer.WriteAsync(
-                                                                   (effectiveFilePath, actualFileSize, tempFilePath, 0, isCompressed,
-                                                                    job.hash), token)
-                                                              .ConfigureAwait(false);
-                                             }
-                                             catch (OperationCanceledException)
-                                             {
-                                                 throw;
-                                             }
-                                             catch (ObjectDisposedException ex) when (token.IsCancellationRequested)
-                                             {
-                                                 throw new OperationCanceledException("Download canceled (stream closed)", ex, token);
-                                             }
-                                             catch (Exception ex)
-                                             {
-                                                 if (allocatedBytes > 0)
-                                                 {
-                                                     allocatedBytes = 0;
-                                                 }
+                        using (var tempFs = new FileStream(tempFilePath, fileMode, FileAccess.Write,
+                                   FileShare.None, bufferSize,
+                                   FileOptions.Asynchronous | FileOptions.SequentialScan))
+                        {
+                            int bytesRead;
+                            while ((bytesRead = await networkStream.ReadAsync(buffer, 0, bufferSize, token)
+                                      .ConfigureAwait(false)) > 0)
+                            {
+                                Interlocked.Add(ref totalNetworkBytes, bytesRead);
+                                await tempFs.WriteAsync(buffer, 0, bytesRead, token).ConfigureAwait(false);
+                            }
 
-                                                 tempFilePath = null;
-                                                 throw new Exception($"Failed to download file {effectiveFilePath}.", ex);
-                                             }
-                                         }
-                                         finally
-                                         {
-                                             try
-                                             {
-                                                 if (slotAcquired)
-                                                 {
-                                                     downloadSemaphore.Release();
-                                                 }
-                                             }
-                                             catch
-                                             {
-                                             }
-                                         }
-                                     })
-                                    .ToList();
+                            actualFileSize = tempFs.Length;
+                        }
+                    }).ConfigureAwait(false);
 
+                    await ioChannel.Writer.WriteAsync(
+                                      (effectiveFilePath, actualFileSize, tempFilePath, 0, isCompressed,
+                                       job.hash), token)
+                                 .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (ObjectDisposedException ex) when (token.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException("Download canceled (stream closed)", ex, token);
+                }
+                catch (Exception ex)
+                {
+                    if (allocatedBytes > 0)
+                    {
+                        allocatedBytes = 0;
+                    }
+
+                    tempFilePath = null;
+                    throw new Exception($"Failed to download file {effectiveFilePath}.", ex);
+                }
+            }
 
             //
             // STEP 3: Consumer – Writer (Decompress and write to final file)
@@ -787,9 +790,6 @@ namespace GogOssLibraryNS
                                                        while (ioChannel.Reader.TryRead(out var item))
                                                        {
                                                            token.ThrowIfCancellationRequested();
-                                                           var fileWriteSemaphore = writeSemaphores[item.filePath];
-                                                           await fileWriteSemaphore.WaitAsync(token).ConfigureAwait(false);
-
                                                            try
                                                            {
                                                                var finalPath = Path.Combine(fullInstallPath, item.filePath);
@@ -907,16 +907,6 @@ namespace GogOssLibraryNS
                                                                logger.Error(ex, $"Error occurred during writing to file {item.filePath}.");
                                                                throw;
                                                            }
-                                                           finally
-                                                           {
-                                                               try
-                                                               {
-                                                                   fileWriteSemaphore.Release();
-                                                               }
-                                                               catch
-                                                               {
-                                                               }
-                                                           }
                                                        }
                                                    }
                                                })
@@ -927,7 +917,7 @@ namespace GogOssLibraryNS
 
             try
             {
-                await Task.WhenAll(downloadTasks).ConfigureAwait(false);
+                await Task.WhenAll(downloadWorkers).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -959,17 +949,6 @@ namespace GogOssLibraryNS
             //
             // STEP 4: Cleanup
             //
-            foreach (var s in writeSemaphores.Values)
-            {
-                try
-                {
-                    s.Dispose();
-                }
-                catch
-                {
-                }
-            }
-
             try
             {
                 if (Directory.Exists(tempDir))
