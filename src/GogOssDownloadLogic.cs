@@ -1496,7 +1496,7 @@ namespace GogOssLibraryNS
                                     {
                                         Interlocked.Add(ref totalNetworkBytes, bytes);
                                     }))
-                                    using (var zlibStream = new ZInputStream(countingStream))
+                                    using (Stream inputStream = isCompressed ? new ZInputStream(countingStream) : countingStream)
                                     {
                                         token.ThrowIfCancellationRequested();
 
@@ -1507,7 +1507,7 @@ namespace GogOssLibraryNS
                                             outFs.Seek(job.offset, SeekOrigin.Begin);
                                             int bufferLength = buffer.Length;
                                             int bytesRead;
-                                            while ((bytesRead = await zlibStream
+                                            while ((bytesRead = await inputStream
                                                       .ReadAsync(buffer, 0, bufferLength, token)
                                                       .ConfigureAwait(false)) > 0)
                                             {
