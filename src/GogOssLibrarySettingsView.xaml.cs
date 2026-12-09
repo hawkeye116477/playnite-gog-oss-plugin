@@ -292,25 +292,19 @@ namespace GogOssLibraryNS
 
         private async void LoginBtn_Click(object sender, RoutedEventArgs e)
         {
-            using var view = playniteAPI.WebViews.CreateView(new WebViewSettings
-            {
-                WindowWidth = 580,
-                WindowHeight = 700,
-            });
             var clientApi = new GogAccountClient();
             var userLoggedIn = LoginBtn.IsChecked;
-            if (!userLoggedIn == false)
+            if (userLoggedIn != false)
             {
                 try
                 {
-                    await clientApi.Login(view);
+                    await clientApi.Login(playniteAPI);
                 }
-                catch (Exception ex) when (!Debugger.IsAttached)
+                catch (Exception ex)
                 {
                     playniteAPI.Dialogs.ShowErrorMessage(LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedInError), "");
                     logger.Error(ex, "Failed to authenticate user.");
                 }
-
                 UpdateAuthStatus();
             }
             else
@@ -319,7 +313,10 @@ namespace GogOssLibraryNS
                     LocalizationManager.Instance.GetString(LOC.CommonSignOut), MessageBoxButton.YesNo);
                 if (answer == MessageBoxResult.Yes)
                 {
-                    view.DeleteDomainCookies(".gog.com");
+                    using var offView = playniteAPI.WebViews.CreateOffscreenView();
+                    offView.DeleteDomainCookies(".gog.com");
+                    offView.NavigateAndWait("https://login.gog.com/logout");
+
                     if (File.Exists(GogOss.TokensPath))
                     {
                         File.Delete(GogOss.TokensPath);
@@ -329,7 +326,6 @@ namespace GogOssLibraryNS
                     {
                         File.Delete(GogOss.EncryptedTokensPath);
                     }
-
                     UpdateAuthStatus();
                 }
                 else

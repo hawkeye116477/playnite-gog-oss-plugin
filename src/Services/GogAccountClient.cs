@@ -70,11 +70,16 @@ namespace GogOssLibraryNS.Services
             return uriBuilder.Uri.AbsoluteUri;
         }
 
-        public async Task Login(IWebView webView)
+        public async Task Login(IPlayniteAPI playniteAPI)
         {
             var loggedIn = false;
             var code = "";
 
+            using var webView = playniteAPI.WebViews.CreateView(new WebViewSettings
+            {
+                WindowWidth = 580,
+                WindowHeight = 700,
+            });
             webView.LoadingChanged += (s, e) =>
             {
                 var address = webView.GetCurrentAddress();
@@ -152,6 +157,7 @@ namespace GogOssLibraryNS.Services
             try
             {
                 using var response = await httpClient.GetAsync(newTokenUrl);
+                response.EnsureSuccessStatusCode();
                 var responseContent = await response.Content.ReadAsStringAsync();
                 var responseJson = Serialization.FromJson<TokenResponse.TokenResponsePart>(responseContent);
                 DateTimeOffset now = DateTime.UtcNow;
@@ -187,7 +193,6 @@ namespace GogOssLibraryNS.Services
             {
                 return accountInfo;
             }
-
             var tokenLastUpdateTime = File.GetLastWriteTimeUtc(GogOss.EncryptedTokensPath);
             if (File.Exists(GogOss.TokensPath))
             {
@@ -196,7 +201,7 @@ namespace GogOssLibraryNS.Services
 
             var tokenExpirySeconds = tokens.expires_in;
             DateTime tokenExpiryTime = tokenLastUpdateTime.AddSeconds(tokenExpirySeconds);
-            if (DateTime.UtcNow > tokenExpiryTime)
+            if (DateTime.UtcNow > tokenExpiryTime && !tokens.refresh_token.IsNullOrEmpty())
             {
                 var renewSuccess = await RenewTokens(tokens.refresh_token);
                 if (renewSuccess)
@@ -214,25 +219,24 @@ namespace GogOssLibraryNS.Services
             try
             {
                 using var response = await httpClient.GetAsync(@"https://menu.gog.com/v1/account/basic");
-                if (!response.IsSuccessStatusCode)
+                if (!response.IsSuccessStatusCode && response.StatusCode == HttpStatusCode.Unauthorized && !tokens.refresh_token.IsNullOrEmpty())
                 {
-                    if (response.StatusCode == HttpStatusCode.Unauthorized)
+                    var renewSuccess = await RenewTokens(tokens.refresh_token);
+                    if (renewSuccess)
                     {
-                        var renewSuccess = await RenewTokens(tokens.refresh_token);
-                        if (renewSuccess)
-                        {
-                            return await GetAccountInfo();
-                        }
+                        return await GetAccountInfo();
                     }
                 }
-
+                else if (!response.IsSuccessStatusCode)
+                {
+                    throw new Exception(await response.Content.ReadAsStringAsync());
+                }
                 var stringInfo = await response.Content.ReadAsStringAsync();
                 accountInfo = Serialization.FromJson<AccountBasicResponse>(stringInfo);
             }
             catch (Exception ex)
             {
-                logger.Debug("Can't get GOG account info");
-                logger.Debug(ex.Message);
+                logger.Error(ex, "Can't get GOG account info");
             }
 
             return accountInfo;
