@@ -298,13 +298,13 @@ namespace GogOssLibraryNS
                 WindowWidth = 580,
                 WindowHeight = 700,
             });
-            var clientApi = new GogAccountClient(view);
+            var clientApi = new GogAccountClient();
             var userLoggedIn = LoginBtn.IsChecked;
             if (!userLoggedIn == false)
             {
                 try
                 {
-                    await clientApi.Login();
+                    await clientApi.Login(view);
                 }
                 catch (Exception ex) when (!Debugger.IsAttached)
                 {
