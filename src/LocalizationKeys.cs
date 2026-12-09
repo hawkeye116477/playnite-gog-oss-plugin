@@ -114,7 +114,7 @@ namespace System
         /// </summary>
         public const string GogOssGame = "gog-oss-game";
         /// <summary>
-        /// 1. Navigate to following URL in your web browser and login to your GOG account.
+        /// 1. Navigate to below URL in your web browser and login to your GOG account.
         /// </summary>
         public const string GogOssAlternativeAuthInstructionsFirst = "gog-oss-alternative-auth-instructions-first";
         /// <summary>
