@@ -32,6 +32,7 @@ namespace GogOssLibraryNS.Models
             public string boxArtImage;
             public string image;
             public int size;
+            public string description;
         }
 
         public ProductDetails cardProduct;

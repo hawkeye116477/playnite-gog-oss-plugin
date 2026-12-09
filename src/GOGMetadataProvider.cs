@@ -36,7 +36,11 @@ namespace GogOssLibraryNS
             }
 
             storeData.Name = storeData.GameDetails.title.NormalizeGameName();
-            storeData.Description = RemoveDescriptionPromos(storeData.GameDetails.description.full).Trim();
+            if (!storeData.Description.IsNullOrWhiteSpace())
+            {
+                storeData.Description = RemoveDescriptionPromos(storeData.Description).Trim();
+            }
+            
             storeData.Links = new List<Link>();
 
             if (!string.IsNullOrEmpty(storeData.GameDetails.links.forum))
@@ -45,15 +49,11 @@ namespace GogOssLibraryNS
                     new Link(resources.GetString(LOC.ThirdPartyPlayniteCommonLinksForum), storeData.GameDetails.links.forum));
             }
 
-            ;
-
             if (!string.IsNullOrEmpty(storeData.GameDetails.links.product_card))
             {
                 storeData.Links.Add(new Link(resources.GetString(LOC.ThirdPartyPlayniteCommonLinksStorePage),
                     storeData.GameDetails.links.product_card));
             }
-
-            ;
 
             storeData.Links.Add(new Link("PCGamingWiki", @"http://pcgamingwiki.com/w/index.php?search=" + storeData.GameDetails.title));
 
@@ -114,6 +114,14 @@ namespace GogOssLibraryNS
                     string gamePath = gameDetail.links.product_card.Substring(gameDetail.links.product_card.IndexOf("game/"));
                     var productUrl = $"https://www.gog.com/{settings.Locale}/{gamePath}";
                     metadata.StoreDetails = apiClient.GetGameStoreData(productUrl);
+                    if (metadata.StoreDetails?.description.IsNullOrWhiteSpace() != false)
+                    {
+                        metadata.Description = gameDetail.description?.full;
+                    }  
+                    else
+                    {
+                        metadata.Description = metadata.StoreDetails?.description;
+                    }   
                 }
 
                 metadata.Icon = new MetadataFile("http:" + gameDetail.images.icon);
