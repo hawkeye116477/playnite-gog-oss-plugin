@@ -137,6 +137,7 @@ namespace GogOssLibraryNS
         public Dictionary<string, string> Languages { get; } = new Dictionary<string, string>
         {
             { "en", "English" },
+            { "es", "Español" },
             { "de", "Deutsch" },
             { "fr", "Français" },
             { "pl", "Polski" },
