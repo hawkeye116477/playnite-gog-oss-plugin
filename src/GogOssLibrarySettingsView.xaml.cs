@@ -238,7 +238,7 @@ namespace GogOssLibraryNS
         {
             if (Directory.Exists(troubleshootingInformation.GamesInstallationPath))
             {
-                ProcessStarter.StartProcess("explorer.exe", troubleshootingInformation.GamesInstallationPath);
+                ProcessStarter.StartProcess(troubleshootingInformation.GamesInstallationPath);
             }
             else
             {
@@ -253,7 +253,7 @@ namespace GogOssLibraryNS
 
         private void OpenLogFilesPathBtn_Click(object sender, RoutedEventArgs e)
         {
-            ProcessStarter.StartProcess("explorer.exe", playniteAPI.Paths.ConfigurationPath);
+            ProcessStarter.StartProcess(playniteAPI.Paths.ConfigurationPath);
         }
 
         private async void UpdateAuthStatus()
