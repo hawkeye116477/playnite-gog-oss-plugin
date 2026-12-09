@@ -262,27 +262,26 @@ namespace GogOssLibraryNS
             {
                 LoginBtn.IsEnabled = false;
                 AuthStatusTB.Text = LocalizationManager.Instance.GetString(LOC.ThirdPartyGogLoginChecking);
-                using (var view = playniteAPI.WebViews.CreateOffscreenView())
+                var clientApi = new GogAccountClient();
+                var userLoggedIn = await clientApi.GetIsUserLoggedIn();
+                if (userLoggedIn)
                 {
-                    var clientApi = new GogAccountClient();
-                    var userLoggedIn = await clientApi.GetIsUserLoggedIn();
-                    if (userLoggedIn)
-                    {
-                        var accountInfo = await clientApi.GetAccountInfo();
-                        AuthStatusTB.Text = LocalizationManager.Instance.GetString(LOC.CommonSignedInAs,
-                            new Dictionary<string, IFluentType> { ["userName"] = (FluentString)accountInfo.username });
-                        LoginBtn.Content = LocalizationManager.Instance.GetString(LOC.CommonSignOut);
-                        LoginBtn.IsChecked = true;
-                    }
-                    else
-                    {
-                        AuthStatusTB.Text = LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedIn);
-                        LoginBtn.Content = LocalizationManager.Instance.GetString(LOC.ThirdPartyGogAuthenticateLabel);
-                        LoginBtn.IsChecked = false;
-                    }
-
-                    LoginBtn.IsEnabled = true;
+                    var accountInfo = await clientApi.GetAccountInfo();
+                    AuthStatusTB.Text = LocalizationManager.Instance.GetString(LOC.CommonSignedInAs,
+                        new Dictionary<string, IFluentType> { ["userName"] = (FluentString)accountInfo.username });
+                    LoginBtn.Content = LocalizationManager.Instance.GetString(LOC.CommonSignOut);
+                    LoginBtn.IsChecked = true;
+                    LoginAlternativeBtn.Visibility = Visibility.Collapsed;
                 }
+                else
+                {
+                    AuthStatusTB.Text = LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedIn);
+                    LoginBtn.Content = LocalizationManager.Instance.GetString(LOC.ThirdPartyGogAuthenticateLabel);
+                    LoginBtn.IsChecked = false;
+                    LoginAlternativeBtn.Visibility = Visibility.Visible;
+                }
+
+                LoginBtn.IsEnabled = true;
             }
             else
             {
@@ -391,7 +390,7 @@ namespace GogOssLibraryNS
             var originalPluginId = Guid.Parse("AEBE8B7C-6DC3-4A66-AF31-E7375C6B5E9E");
             GlobalProgressOptions globalProgressOptions =
                 new GlobalProgressOptions(LocalizationManager.Instance.GetString(LOC.CommonMigratingGamesOriginal), false)
-                    { IsIndeterminate = false };
+                { IsIndeterminate = false };
             playniteAPI.Dialogs.ActivateGlobalProgress(a =>
             {
                 using (playniteAPI.Database.BufferedUpdate())
@@ -471,7 +470,7 @@ namespace GogOssLibraryNS
             var originalPluginId = Guid.Parse("AEBE8B7C-6DC3-4A66-AF31-E7375C6B5E9E");
             GlobalProgressOptions globalProgressOptions =
                 new GlobalProgressOptions(LocalizationManager.Instance.GetString(LOC.CommonRevertMigratingGames), false)
-                    { IsIndeterminate = false };
+                { IsIndeterminate = false };
             playniteAPI.Dialogs.ActivateGlobalProgress(a =>
             {
                 using (playniteAPI.Database.BufferedUpdate())
@@ -561,7 +560,9 @@ namespace GogOssLibraryNS
             var installProperties = new DownloadProperties { downloadAction = DownloadAction.Install, os = "windows" };
             var installData = new DownloadManagerData.Download
             {
-                name = overlayFullName, gameID = "galaxy-overlay", downloadProperties = installProperties,
+                name = overlayFullName,
+                gameID = "galaxy-overlay",
+                downloadProperties = installProperties,
                 downloadItemType = DownloadItemType.Overlay
             };
             var installDataList = new List<DownloadManagerData.Download>
@@ -642,7 +643,7 @@ namespace GogOssLibraryNS
             var appsToUpdate = new Dictionary<string, UpdateInfo>();
             GlobalProgressOptions updateCheckProgressOptions =
                 new(LocalizationManager.Instance.GetString(LOC.CommonCheckingForUpdates), false)
-                    { IsIndeterminate = true };
+                { IsIndeterminate = true };
             playniteAPI.Dialogs.ActivateGlobalProgress(async a =>
             {
                 try
@@ -716,6 +717,25 @@ namespace GogOssLibraryNS
             if (cdnSettingsApplied == true)
             {
                 CdnOrderTxt.Text = string.Join(", ", cdnView.CdnOrder);
+            }
+        }
+
+        private void LoginAlternativeBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var window = playniteAPI.Dialogs.CreateWindow(new WindowCreationOptions
+            {
+                ShowMaximizeButton = false
+            });
+            window.Title = LocalizationManager.Instance.GetString(LOC.CommonAuthenticateAlternativeLabel);
+            window.Content = new GogOssAlternativeAuthView();
+            window.Owner = playniteAPI.Dialogs.GetCurrentAppWindow();
+            window.SizeToContent = SizeToContent.Height;
+            window.Width = 600;
+            window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            var result = window.ShowDialog();
+            if (result == true)
+            {
+                UpdateAuthStatus();
             }
         }
     }

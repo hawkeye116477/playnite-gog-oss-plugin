@@ -62,6 +62,9 @@
                             <TextBlock VerticalAlignment="Center" Margin="10,5,5,5" Name="AuthStatusTB"
                                        Text="{common:Localize Key={x:Static system:LOC.ThirdPartyGogLoginChecking}}" />
                         </StackPanel>
+                        <Button Margin="0,0,0,5" HorizontalAlignment="Left" Name="LoginAlternativeBtn"
+                                Content="{common:Localize Key={x:Static system:LOC.CommonAuthenticateAlternativeLabel}}"
+                                Visibility="Visible" Click="LoginAlternativeBtn_Click" />
                     </StackPanel>
 
                     <Button

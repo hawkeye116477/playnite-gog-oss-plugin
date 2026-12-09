@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = { $var0 } játék nem telepíthető
 third-party-playnite-game-uninstall-error = { $var0 } játék nem eltávolítható
 third-party-playnite-disabled-title = Letiltva
+third-party-playnite-copy-title = Másolás
 third-party-playnite-version-label = Verzió
 third-party-playnite-ok-label = OK
 third-party-playnite-save-label = Mentés

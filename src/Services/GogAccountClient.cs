@@ -20,7 +20,7 @@ namespace GogOssLibraryNS.Services
     public class GogAccountClient
     {
         private ILogger logger = LogManager.GetLogger();
-        private readonly string clientId = "46899977096215655";
+        private readonly static string clientId = "46899977096215655";
         private string clientSecret = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9";
         private readonly string tokenUrl = "https://auth.gog.com/token?";
         private static readonly RetryHandler retryHandler = new(new HttpClientHandler());
@@ -36,24 +36,49 @@ namespace GogOssLibraryNS.Services
             return account?.isLoggedIn ?? false;
         }
 
+        public static Dictionary<string, string> LoginUrlParams
+        {
+            get
+            {
+                return new Dictionary<string, string>
+                {
+                    { "client_id", clientId },
+                    { "layout", "galaxy" },
+                    { "redirect_uri", "https://embed.gog.com/on_login_success?origin=client" },
+                    { "response_type", "code" }
+                };
+            }
+        }
+
+        public static string LoginUrl
+        {
+            get
+            {
+                return FormatUrl(LoginUrlParams, "https://auth.gog.com/auth?");
+            }
+        }
+        public static string FormatUrl(IDictionary<string, string> dict, string url)
+        {
+            var uriBuilder = new UriBuilder(url);
+            var query = HttpUtility.ParseQueryString(uriBuilder.Query);
+            foreach (var item in dict)
+            {
+                query.Add(item.Key, item.Value);
+            }
+
+            uriBuilder.Query = query.ToString();
+            return uriBuilder.Uri.AbsoluteUri;
+        }
+
         public async Task Login(IWebView webView)
         {
             var loggedIn = false;
-
-            var loginUrlParams = new Dictionary<string, string>
-            {
-                { "client_id", clientId },
-                { "layout", "galaxy" },
-                { "redirect_uri", "https://embed.gog.com/on_login_success?origin=client" },
-                { "response_type", "code" }
-            };
-            var loginUrl = FormatUrl(loginUrlParams, "https://auth.gog.com/auth?");
             var code = "";
 
             webView.LoadingChanged += (s, e) =>
             {
                 var address = webView.GetCurrentAddress();
-                if (address.StartsWith(loginUrlParams["redirect_uri"]))
+                if (address.StartsWith(LoginUrlParams["redirect_uri"]))
                 {
                     var redirectUri = new Uri(address);
                     code = HttpUtility.ParseQueryString(redirectUri.Query).Get("code");
@@ -68,55 +93,47 @@ namespace GogOssLibraryNS.Services
                 }
             };
             webView.DeleteDomainCookies(".gog.com");
-            webView.Navigate(loginUrl);
+            webView.Navigate(LoginUrl);
             webView.OpenDialog();
 
             if (loggedIn)
             {
-                var urlParams = new Dictionary<string, string>
-                {
-                    { "client_id", clientId },
-                    { "client_secret", clientSecret },
-                    { "grant_type", "authorization_code" },
-                    { "redirect_uri", "https://embed.gog.com/on_login_success?origin=client" },
-                    { "code", code }
-                };
-                var newTokenUrl = FormatUrl(urlParams, tokenUrl);
-                try
-                {
-                    using var response = await httpClient.GetAsync(newTokenUrl);
-                    var responseContent = await response.Content.ReadAsStringAsync();
-                    var responseJson = Serialization.FromJson<TokenResponse.TokenResponsePart>(responseContent);
-                    DateTimeOffset now = DateTime.UtcNow;
-                    responseJson.loginTime = now.ToUnixTimeSeconds();
-                    var tokenResponse = new TokenResponse
-                    {
-                        client_id = new Dictionary<string, TokenResponse.TokenResponsePart>()
-                    };
-                    tokenResponse.client_id.Add(clientId, responseJson);
-                    var strConf = Serialization.ToJson(tokenResponse.client_id);
-                    FileSystem.CreateDirectory(Path.GetDirectoryName(GogOss.EncryptedTokensPath));
-                    Encryption.EncryptToFile(GogOss.EncryptedTokensPath, strConf, Encoding.UTF8,
-                        WindowsIdentity.GetCurrent().User.Value);
-                }
-                catch (Exception ex)
-                {
-                    logger.Error($"Failed to authenticate with GOG. Error: {ex}");
-                }
+                await AuthenticateUsingAuthCode(code);
             }
         }
 
-        public static string FormatUrl(IDictionary<string, string> dict, string url)
+        public async Task AuthenticateUsingAuthCode(string authorizationCode)
         {
-            var uriBuilder = new UriBuilder(url);
-            var query = HttpUtility.ParseQueryString(uriBuilder.Query);
-            foreach (var item in dict)
+            var urlParams = new Dictionary<string, string>
             {
-                query.Add(item.Key, item.Value);
+                { "client_id", clientId },
+                { "client_secret", clientSecret },
+                { "grant_type", "authorization_code" },
+                { "redirect_uri", "https://embed.gog.com/on_login_success?origin=client" },
+                { "code",  authorizationCode }
+            };
+            var newTokenUrl = FormatUrl(urlParams, tokenUrl);
+            try
+            {
+                using var response = await httpClient.GetAsync(newTokenUrl);
+                var responseContent = await response.Content.ReadAsStringAsync();
+                var responseJson = Serialization.FromJson<TokenResponse.TokenResponsePart>(responseContent);
+                DateTimeOffset now = DateTime.UtcNow;
+                responseJson.loginTime = now.ToUnixTimeSeconds();
+                var tokenResponse = new TokenResponse
+                {
+                    client_id = new Dictionary<string, TokenResponse.TokenResponsePart>()
+                };
+                tokenResponse.client_id.Add(clientId, responseJson);
+                var strConf = Serialization.ToJson(tokenResponse.client_id);
+                FileSystem.CreateDirectory(Path.GetDirectoryName(GogOss.EncryptedTokensPath));
+                Encryption.EncryptToFile(GogOss.EncryptedTokensPath, strConf, Encoding.UTF8,
+                    WindowsIdentity.GetCurrent().User.Value);
             }
-
-            uriBuilder.Query = query.ToString();
-            return uriBuilder.Uri.AbsoluteUri;
+            catch (Exception ex)
+            {
+                logger.Error($"Failed to authenticate with GOG. Error: {ex}");
+            }
         }
 
         public async Task<bool> RenewTokens(string refreshToken)

@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = गेम स्थापित करता आला नाही: { $var0 }
 third-party-playnite-game-uninstall-error = गेम विस्थापित करता आला नाही: { $var0 }
 third-party-playnite-disabled-title = अक्षम
+third-party-playnite-copy-title = कॉपी करा
 third-party-playnite-version-label = आवृत्ती
 third-party-playnite-ok-label = ओके
 third-party-playnite-save-label = सेव्ह करा

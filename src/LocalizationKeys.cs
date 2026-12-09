@@ -114,6 +114,18 @@ namespace System
         /// </summary>
         public const string GogOssGame = "gog-oss-game";
         /// <summary>
+        /// 1. Navigate to following URL in your web browser and login to your GOG account.
+        /// </summary>
+        public const string GogOssAlternativeAuthInstructionsFirst = "gog-oss-alternative-auth-instructions-first";
+        /// <summary>
+        /// 2. After logging in, paste whole URL from your browser's address bar into the input box below and click on the "Authenticate" button.
+        /// </summary>
+        public const string GogOssAlternativeAuthInstructionsSecond = "gog-oss-alternative-auth-instructions-second";
+        /// <summary>
+        /// Authenticate using alternative method
+        /// </summary>
+        public const string CommonAuthenticateAlternativeLabel = "common-authenticate-alternative-label";
+        /// <summary>
         /// Sync game saves to the cloud
         /// </summary>
         public const string CommonSyncGameSaves = "common-sync-game-saves";
@@ -602,6 +614,10 @@ namespace System
         /// Disabled
         /// </summary>
         public const string ThirdPartyPlayniteDisabledTitle = "third-party-playnite-disabled-title";
+        /// <summary>
+        /// Copy
+        /// </summary>
+        public const string ThirdPartyPlayniteCopyTitle = "third-party-playnite-copy-title";
         /// <summary>
         /// Version
         /// </summary>

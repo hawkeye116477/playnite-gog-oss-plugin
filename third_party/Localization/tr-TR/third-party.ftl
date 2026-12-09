@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = Oyun kurulamıyor: { $var0 }
 third-party-playnite-game-uninstall-error = Oyun kaldırılamıyor: { $var0 }
 third-party-playnite-disabled-title = Devre dışı
+third-party-playnite-copy-title = Kopyala
 third-party-playnite-version-label = Sürüm
 third-party-playnite-ok-label = TAMAM
 third-party-playnite-save-label = Kaydet

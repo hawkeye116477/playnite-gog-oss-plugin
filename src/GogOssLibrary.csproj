@@ -60,6 +60,9 @@
     <Compile Include="Enums\DepotFileType.cs" />
     <Compile Include="Enums\UpdatePolicy.cs" />
     <Compile Include="GogOss.cs" />
+    <Compile Include="GogOssAlternativeAuthView.xaml.cs">
+      <DependentUpon>GogOssAlternativeAuthView.xaml</DependentUpon>
+    </Compile>
     <Compile Include="GogOssCdnOrderView.xaml.cs">
       <DependentUpon>GogOssCdnOrderView.xaml</DependentUpon>
     </Compile>
@@ -174,6 +177,10 @@
     <Page Include="App.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
+    </Page>
+    <Page Include="GogOssAlternativeAuthView.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="GogOssCdnOrderView.xaml">
       <SubType>Designer</SubType>

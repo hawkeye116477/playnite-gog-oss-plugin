@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = Không thể cài đặt trò chơi: { $var0 }
 third-party-playnite-game-uninstall-error = Không thể gỡ cài đặt trò chơi: { $var0 }
 third-party-playnite-disabled-title = Đã tắt
+third-party-playnite-copy-title = Sao chép
 third-party-playnite-version-label = Phiên bản
 third-party-playnite-ok-label = OK
 third-party-playnite-save-label = Lưu

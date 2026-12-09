@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = تعذّر تثبيت اللعبة:{ $var0 }
 third-party-playnite-game-uninstall-error = تعذّر إلغاء تثبيت اللعبة:{ $var0 }
 third-party-playnite-disabled-title = معطل
+third-party-playnite-copy-title = نسخ
 third-party-playnite-version-label = النسخة
 third-party-playnite-ok-label = موافق
 third-party-playnite-save-label = حفظ

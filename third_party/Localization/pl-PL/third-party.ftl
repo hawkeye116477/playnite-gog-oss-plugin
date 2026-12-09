@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = Nie można zainstalować gry: { $var0 }
 third-party-playnite-game-uninstall-error = Nie można odinstalować gry: { $var0 }
 third-party-playnite-disabled-title = Wyłączone
+third-party-playnite-copy-title = Kopiuj
 third-party-playnite-version-label = Wersja
 third-party-playnite-ok-label = OK
 third-party-playnite-save-label = Zapisz

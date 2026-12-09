@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = ゲームをインストールできません: { $var0 }
 third-party-playnite-game-uninstall-error = ゲームをアンインストールできません: { $var0 }
 third-party-playnite-disabled-title = 無効
+third-party-playnite-copy-title = コピー
 third-party-playnite-version-label = バージョン
 third-party-playnite-ok-label = OK
 third-party-playnite-save-label = 保存

@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = 게임을 설치할 수 없습니다: { $var0 }
 third-party-playnite-game-uninstall-error = 게임을 삭제할 수 없습니다: { $var0 }
 third-party-playnite-disabled-title = 비활성화
+third-party-playnite-copy-title = 복사
 third-party-playnite-version-label = 버전
 third-party-playnite-ok-label = 확인
 third-party-playnite-save-label = 저장

@@ -41,3 +41,4 @@ LOCDownloadLabel
 LOCConfigure
 LOCUnsavedChangesAskMessage
 LOCWorkingDirTitle
+LOCCopyTitle

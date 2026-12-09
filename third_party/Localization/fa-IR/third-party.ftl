@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = نمی‌توان بازی را نصب کرد: { $var0 }
 third-party-playnite-game-uninstall-error = نمی‌توان بازی را زدود: { $var0 }
 third-party-playnite-disabled-title = ازکارافتاده
+third-party-playnite-copy-title = روگرفت
 third-party-playnite-version-label = نسخه
 third-party-playnite-ok-label = باشه
 third-party-playnite-save-label = ذخیره

@@ -7,6 +7,7 @@
 third-party-playnite-game-install-error = Nepavyko įrašyti žaidimo: { $var0 }
 third-party-playnite-game-uninstall-error = Nepavyko ištrinti žaidimo: { $var0 }
 third-party-playnite-disabled-title = Išjungta
+third-party-playnite-copy-title = Kopijuoti
 third-party-playnite-version-label = Versija
 third-party-playnite-ok-label = Gerai
 third-party-playnite-save-label = Išsaugoti
