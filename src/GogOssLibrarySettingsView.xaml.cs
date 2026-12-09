@@ -260,7 +260,7 @@ namespace GogOssLibraryNS
         {
             if (GogOssLibrary.GetSettings().ConnectAccount)
             {
-                LoginBtn.IsEnabled = false;
+                LoginBtn.IsEnabled = LoginAlternativeBtn.IsEnabled = false;
                 AuthStatusTB.Text = LocalizationManager.Instance.GetString(LOC.ThirdPartyGogLoginChecking);
                 var clientApi = new GogAccountClient();
                 var userLoggedIn = await clientApi.GetIsUserLoggedIn();
@@ -280,14 +280,12 @@ namespace GogOssLibraryNS
                     LoginBtn.IsChecked = false;
                     LoginAlternativeBtn.Visibility = Visibility.Visible;
                 }
-
-                LoginBtn.IsEnabled = true;
             }
             else
             {
                 AuthStatusTB.Text = LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedIn);
-                LoginBtn.IsEnabled = true;
             }
+            LoginBtn.IsEnabled = LoginAlternativeBtn.IsEnabled = true;
         }
 
         private async void LoginBtn_Click(object sender, RoutedEventArgs e)
