@@ -42,23 +42,16 @@ namespace GogOssLibraryNS
 
         private async void AuthBtn_Click(object sender, RoutedEventArgs e)
         {
-            var clientApi = new GogAccountClient();
             if (AuthCodeTxt.Text != "")
             {
                 try
                 {
-                    var authRedirectUri = new Uri(AuthCodeTxt.Text);
-                    var code = HttpUtility.ParseQueryString(authRedirectUri.Query).Get("code");
-                    if (code.IsNullOrEmpty())
-                    {
-                        throw new Exception("Can't get auth code from GOG");
-                    }
-                    await clientApi.AuthenticateUsingAuthCode(code);
+                    var clientApi = new GogAccountClient();
+                    await clientApi.AuthenticateUsingAuthCode(AuthCodeTxt.Text);
                     AlternativeAuthWindow.DialogResult = true;
                 }
                 catch (Exception ex)
                 {
-                    playniteAPI.Dialogs.ShowErrorMessage(LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedInError), "");
                     logger.Error(ex, "Failed to authenticate user.");
                     AlternativeAuthWindow.DialogResult = false;
                 }

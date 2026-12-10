@@ -73,7 +73,7 @@ namespace GogOssLibraryNS.Services
         public async Task Login(IPlayniteAPI playniteAPI)
         {
             var loggedIn = false;
-            var code = "";
+            var authRedirectUrl = "";
 
             using var webView = playniteAPI.WebViews.CreateView(new WebViewSettings
             {
@@ -85,14 +85,7 @@ namespace GogOssLibraryNS.Services
                 var address = webView.GetCurrentAddress();
                 if (address.StartsWith(LoginUrlParams["redirect_uri"]))
                 {
-                    var redirectUri = new Uri(address);
-                    code = HttpUtility.ParseQueryString(redirectUri.Query).Get("code");
-                    if (code.IsNullOrEmpty())
-                    {
-                        logger.Error("Can't get auth code from GOG");
-                        return;
-                    }
-
+                    authRedirectUrl = address;
                     loggedIn = true;
                     webView.Close();
                 }
@@ -103,12 +96,19 @@ namespace GogOssLibraryNS.Services
 
             if (loggedIn)
             {
-                await AuthenticateUsingAuthCode(code);
+                await AuthenticateUsingAuthCode(authRedirectUrl);
             }
         }
 
-        public async Task AuthenticateUsingAuthCode(string authorizationCode)
+        public async Task AuthenticateUsingAuthCode(string url)
         {
+            var redirectUri = new Uri(url);
+            string authorizationCode = HttpUtility.ParseQueryString(redirectUri.Query)?.Get("code");
+            if (authorizationCode.IsNullOrEmpty())
+            {
+                logger.Error("Can't get auth code from GOG");
+                return;
+            }
             var urlParams = new Dictionary<string, string>
             {
                 { "client_id", clientId },
