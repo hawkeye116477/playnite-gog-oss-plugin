@@ -477,13 +477,13 @@ namespace GogOssLibraryNS
             }
         }
 
-        public void OnGameClosed(double sessionLength)
+        public async Task OnGameClosed(double sessionLength)
         {
+            await GogOssPendingPlaytime.UploadPendingPlaytime();
             gogOssCloud.SyncGameSaves(Game, CloudSyncAction.Upload);
-            var playtimeSyncEnabled = false;
             if (playniteAPI.ApplicationSettings.PlaytimeImportMode != PlaytimeImportMode.Never)
             {
-                playtimeSyncEnabled = globalSettings.SyncPlaytime;
+                bool playtimeSyncEnabled = globalSettings.SyncPlaytime;
                 if (gameSettings?.AutoSyncPlaytime != null)
                 {
                     playtimeSyncEnabled = (bool)gameSettings.AutoSyncPlaytime;
@@ -491,57 +491,8 @@ namespace GogOssLibraryNS
 
                 if (playtimeSyncEnabled)
                 {
-                    GlobalProgressOptions globalProgressOptions = new GlobalProgressOptions(
-                        LocalizationManager.Instance.GetString(LOC.CommonUploadingPlaytime,
-                            new Dictionary<string, IFluentType> { ["gameTitle"] = (FluentString)Game.Name }), false);
-                    playniteAPI.Dialogs.ActivateGlobalProgress(async a =>
-                    {
-                        a.IsIndeterminate = true;
-                        var gogAccountClient = new GogAccountClient();
-                        var accountInfo = await gogAccountClient.GetAccountInfo();
-                        if (accountInfo.isLoggedIn)
-                        {
-                            var tokens = gogAccountClient.LoadTokens();
-                            var uri = $"https://gameplay.gog.com/games/{Game.GameId}/users/{tokens.user_id}/sessions";
-                            PlaytimePayload playtimePayload = new PlaytimePayload();
-                            DateTimeOffset now = DateTime.UtcNow;
-                            var totalSeconds = sessionLength;
-                            var startTime = now.AddSeconds(-totalSeconds);
-                            playtimePayload.session_date = startTime.ToUnixTimeSeconds();
-                            TimeSpan totalTimeSpan = TimeSpan.FromSeconds(totalSeconds);
-                            playtimePayload.time = totalTimeSpan.Minutes;
-                            var playtimeJson = Serialization.ToJson(playtimePayload);
-                            var content = new StringContent(playtimeJson, Encoding.UTF8, "application/json");
-                            a.CurrentProgressValue = 1;
-                            if (playtimePayload.time > 0)
-                            {
-                                var request = new HttpRequestMessage(HttpMethod.Post, uri)
-                                {
-                                    Content = content
-                                };
-                                request.Headers.Add("Authorization", $"Bearer {tokens.access_token}");
-                                request.Headers.Add("User-Agent", GogOssCloud.UserAgent);
-                                try
-                                {
-                                    using var response = await httpClient.SendAsync(request);
-                                    response.EnsureSuccessStatusCode();
-                                }
-                                catch (Exception ex)
-                                {
-                                    playniteAPI.Dialogs.ShowErrorMessage(LocalizationManager.Instance.GetString(
-                                        LOC.CommonUploadPlaytimeError,
-                                        new Dictionary<string, IFluentType> { ["gameTitle"] = (FluentString)Game.Name }));
-                                    logger.Error(ex, "An error occured during uploading playtime to the cloud.");
-                                }
-                            }
-                        }
-                        else
-                        {
-                            playniteAPI.Dialogs.ShowErrorMessage(LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedInError),
-                                "");
-                            logger.Error("Can't upload playtime, because user is not authenticated.");
-                        }
-                    }, globalProgressOptions);
+                    var clientApi = new GogApiClient();
+                    clientApi.UploadPlaytime(sessionLength, Game.GameId, Game.Name);
                 }
             }
 
@@ -729,7 +680,7 @@ namespace GogOssLibraryNS
                     {
                         var playTimeS = playTimeMs / 1000;
                         InvokeOnStopped(new GameStoppedEventArgs(playTimeS));
-                        OnGameClosed(playTimeS);
+                        await OnGameClosed(playTimeS);
                         return;
                     }
 
@@ -740,7 +691,7 @@ namespace GogOssLibraryNS
                         {
                             var playTimeS = playTimeMs / 1000;
                             InvokeOnStopped(new GameStoppedEventArgs(playTimeS));
-                            OnGameClosed(playTimeS);
+                            await OnGameClosed(playTimeS);
                             return;
                         }
                     }

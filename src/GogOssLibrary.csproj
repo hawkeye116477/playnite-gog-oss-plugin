@@ -91,6 +91,7 @@
     <Compile Include="GogOssLibrarySettingsView.xaml.cs">
       <DependentUpon>GogOssLibrarySettingsView.xaml</DependentUpon>
     </Compile>
+    <Compile Include="GogOssPendingPlaytime.cs" />
     <Compile Include="GogOssTroubleshootingInformation.cs" />
     <Compile Include="Enums\DownloadItemType.cs" />
     <Compile Include="GOGMetadataProvider.cs" />
@@ -380,6 +381,9 @@
     <Compile Include="..\third_party\playnite-common-plugin\src\NumericInput.xaml.cs">
       <Link>Shared\NumericInput.xaml.cs</Link>
       <DependentUpon>NumericInput.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="..\third_party\playnite-common-plugin\src\PendingPlaytime.cs">
+      <Link>Shared\PendingPlaytime.cs</Link>
     </Compile>
     <Compile Include="..\third_party\playnite-common-plugin\src\RelativePath.cs">
       <Link>Shared\RelativePath.cs</Link>

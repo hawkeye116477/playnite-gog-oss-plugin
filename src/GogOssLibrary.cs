@@ -37,6 +37,7 @@ namespace GogOssLibraryNS
         public GogDownloadApi gogDownloadApi = new();
         public IUnifiedDownloadLogic UnifiedDownloadLogic { get; set; }
         public DownloadManagerData pluginDownloadData { get; set; }
+        public bool uploadPendingPlaytimeActive { get; set; }
 
         public GogOssLibrary(IPlayniteAPI api) : base(
             "GOG OSS",
@@ -503,6 +504,7 @@ namespace GogOssLibraryNS
 
         public override async void OnApplicationStarted(OnApplicationStartedEventArgs args)
         {
+            await GogOssPendingPlaytime.UploadPendingPlaytime();
             var globalSettings = GetSettings();
             if (globalSettings != null)
             {
