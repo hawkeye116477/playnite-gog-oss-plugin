@@ -37,6 +37,12 @@ for child in comet_csproj.getroot():
 shutil.copy(pj(main_path, "..", "PlayniteExtensions", "LICENSE.md"), pj(third_party_path, "PlayniteExtensions", "LICENSE.md"))
 shutil.copy(pj(main_path, "..", "PlayniteExtensions", "PlayniteRepo", "LICENSE.md"), pj(third_party_path, "PlayniteExtensions", "PlayniteRepo", "LICENSE.md"))
 
+make_scripts = ["download_translations.py"]
+os.makedirs(pj(third_party_path, "playnite-common-plugin", "make_scripts"))
+for make_script in make_scripts:
+    shutil.copy(pj(main_path, "..", "playnite-common-plugin", "make_scripts", make_script), pj(third_party_path, "playnite-common-plugin", "make_scripts", make_script))
+
+
 with open(pj(third_party_path, "PlayniteExtensions", "SOURCE_INFO.txt"), "w", encoding="utf-8") as source_info:
     git_repo = git.Repo(pj(main_path, "..", "PlayniteExtensions"), search_parent_directories=True)
     source = git_repo.remotes.origin.url
