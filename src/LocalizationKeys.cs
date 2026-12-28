@@ -6,10 +6,6 @@ namespace System
     public static class LOC
     {
         /// <summary>
-        /// Use vertical covers
-        /// </summary>
-        public const string GogOssUseVerticalCovers = "gog-oss-use-vertical-covers";
-        /// <summary>
         /// Language
         /// </summary>
         public const string GogOssLanguage = "gog-oss-language";

@@ -80,7 +80,7 @@
                     </Button>
 
                     <CheckBox IsChecked="{Binding Settings.UseVerticalCovers}" DockPanel.Dock="Top"
-                              Content="{common:Localize Key={x:Static system:LOC.GogOssUseVerticalCovers}}"
+                              Content="{common:Localize Key={x:Static system:LOC.ThirdPartyGogSettingsUseVerticalCovers}}"
                               Margin="0,15,0,0" />
 
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
