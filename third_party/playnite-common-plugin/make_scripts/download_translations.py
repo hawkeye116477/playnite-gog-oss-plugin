@@ -52,9 +52,14 @@ def download_translations(main_path, main_ftl, list_ftl=[], update_active_list=T
                 if os.path.getsize(full_file_path) > 0:
                     relative_path = os.path.relpath(root, shared_loc_path)
                     destination_path = ""
+
+                    common_condition = filename in list_ftl
+                    if list_ftl is not list:
+                        common_condition = list_ftl in filename
+
                     if main_ftl in filename:
                         destination_path = pj(src_path, "Localization", relative_path)
-                    elif any(item in filename for item in list_ftl):
+                    elif common_condition:
                         destination_path = pj(main_path, "third_party", "CommonLocalization", relative_path)
                     if destination_path != "":
                         if filename not in needed_files:
