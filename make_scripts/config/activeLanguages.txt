@@ -1,6 +1,4 @@
-it-IT
 ja-JP
 pl-PL
 ru-RU
-tr-TR
 zh-CN
