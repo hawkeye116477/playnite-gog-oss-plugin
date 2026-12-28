@@ -54,7 +54,7 @@ def download_translations(main_path, main_ftl, list_ftl=[], update_active_list=T
                     destination_path = ""
                     if main_ftl in filename:
                         destination_path = pj(src_path, "Localization", relative_path)
-                    elif filename in list_ftl:
+                    elif any(item in filename for item in list_ftl):
                         destination_path = pj(main_path, "third_party", "CommonLocalization", relative_path)
                     if destination_path != "":
                         if filename not in needed_files:
