@@ -1,4 +1,3 @@
-gog-oss-use-vertical-covers = 縦長カバーを使用
 gog-oss-language = 言語
 gog-oss-beta-channel = ベータチャンネル
 gog-oss-game-not-installable = { $gameTitle } はインストール可能ではないようです。{ $url } でダウンロード可能なコンテンツを確認してください。
