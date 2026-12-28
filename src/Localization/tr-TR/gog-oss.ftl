@@ -1,4 +1,3 @@
-gog-oss-use-vertical-covers = Dikey kapaklar kullan
 gog-oss-language = Dil
 gog-oss-beta-channel = Beta kanal
 gog-oss-game-not-installable = { $gameTitle } kurulabilecek gibi görünmüyor. { $url } adresinden indirilebilir içeriği kontrol edin.

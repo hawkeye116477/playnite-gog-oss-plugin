@@ -1,4 +1,3 @@
-gog-oss-use-vertical-covers = Używaj okładek pionowych
 gog-oss-language = Język
 gog-oss-beta-channel = Kanał beta
 gog-oss-game-not-installable = Wydaje się, że { $gameTitle } nie jest możliwy do zainstalowania. Sprawdź zawartość do pobrania na { $url }.
