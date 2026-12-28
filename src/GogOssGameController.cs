@@ -477,9 +477,9 @@ namespace GogOssLibraryNS
             }
         }
 
-        public async Task OnGameClosed(double sessionLength)
+        public void OnGameClosed(double sessionLength)
         {
-            await GogOssPendingPlaytime.UploadPendingPlaytime();
+            GogOssPendingPlaytime.UploadPendingPlaytime();
             gogOssCloud.SyncGameSaves(Game, CloudSyncAction.Upload);
             if (playniteAPI.ApplicationSettings.PlaytimeImportMode != PlaytimeImportMode.Never)
             {
@@ -491,8 +491,8 @@ namespace GogOssLibraryNS
 
                 if (playtimeSyncEnabled)
                 {
-                    var clientApi = new GogApiClient();
-                    clientApi.UploadPlaytime(sessionLength, Game.GameId, Game.Name);
+                    var cloudApi = new GogOssCloud();
+                    cloudApi.UploadPlaytime(sessionLength, Game.GameId, Game.Name);
                 }
             }
 
@@ -680,7 +680,7 @@ namespace GogOssLibraryNS
                     {
                         var playTimeS = playTimeMs / 1000;
                         InvokeOnStopped(new GameStoppedEventArgs(playTimeS));
-                        await OnGameClosed(playTimeS);
+                        OnGameClosed(playTimeS);
                         return;
                     }
 
@@ -691,7 +691,7 @@ namespace GogOssLibraryNS
                         {
                             var playTimeS = playTimeMs / 1000;
                             InvokeOnStopped(new GameStoppedEventArgs(playTimeS));
-                            await OnGameClosed(playTimeS);
+                            OnGameClosed(playTimeS);
                             return;
                         }
                     }

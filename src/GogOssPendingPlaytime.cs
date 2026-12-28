@@ -32,12 +32,11 @@ namespace GogOssLibraryNS
             PendingPlaytime.SavePendingPlaytime(pendingPlaytimeData, GogOssLibrary.Instance.GetPluginUserDataPath());
         }
 
-        public static async Task UploadPendingPlaytime()
+        public static void UploadPendingPlaytime()
         {
-            var accountApi = new GogAccountClient();
-            var clientApi = new GogApiClient();
+            var cloudApi = new GogOssCloud();
 
-            if (!GogOssLibrary.Instance.uploadPendingPlaytimeActive && await accountApi.GetIsUserLoggedIn())
+            if (!GogOssLibrary.Instance.uploadPendingPlaytimeActive)
             {
                 GogOssLibrary.Instance.uploadPendingPlaytimeActive = true;
                 bool changesDone = false;
@@ -50,7 +49,7 @@ namespace GogOssLibraryNS
                         {
                             foreach (var gameSession in gameSessions.Value)
                             {
-                                var uploaded = clientApi.UploadPlaytime(gameSession.time, gameSessions.Key, pendingPlaytimeData.Games[gameSessions.Key]);
+                                var uploaded = cloudApi.UploadPlaytime(gameSession.time, gameSessions.Key, pendingPlaytimeData.Games[gameSessions.Key]);
                                 if (uploaded)
                                 {
                                     pendingPlaytimeData.Sessions[gameSessions.Key].Remove(gameSession);

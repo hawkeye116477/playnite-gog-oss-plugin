@@ -504,7 +504,7 @@ namespace GogOssLibraryNS
 
         public override async void OnApplicationStarted(OnApplicationStartedEventArgs args)
         {
-            await GogOssPendingPlaytime.UploadPendingPlaytime();
+            GogOssPendingPlaytime.UploadPendingPlaytime();
             var globalSettings = GetSettings();
             if (globalSettings != null)
             {
