@@ -25,3 +25,5 @@ gog-oss-import-hidden-games = 非表示のゲームをインポート
 gog-oss-cdn-order = CDN の順序
 gog-oss-show-all-cdns = すべての CDN を表示
 gog-oss-game = ゲーム
+gog-oss-alternative-auth-instructions-first = 1. ウェブブラウザーで以下のURLにアクセスし、GOGアカウントにログインしてください。
+gog-oss-alternative-auth-instructions-second = 2. ログイン後、ブラウザーのアドレスバーに表示されているURL全体を下の入力欄に貼り付け、「認証」ボタンをクリックしてください。
