@@ -120,16 +120,15 @@ namespace GogOssLibraryNS.Services
 
                 var gogAccountClient = new GogAccountClient();
                 var accountInfo = await gogAccountClient.GetAccountInfo();
-                if (accountInfo.isLoggedIn)
+                if (playtimePayload.time > 0)
                 {
-                    var tokens = gogAccountClient.LoadTokens();
-                    var uri = $"https://gameplay.gog.com/games/{gameId}/users/{tokens.user_id}/sessions";
-                    var playtimeJson = Serialization.ToJson(playtimePayload);
-                    var content = new StringContent(playtimeJson, Encoding.UTF8, "application/json");
-                    a.CurrentProgressValue = 1;
-                    canUploadPlaytime = true;
-                    if (playtimePayload.time > 0)
+                    if (accountInfo.isLoggedIn)
                     {
+                        var tokens = gogAccountClient.LoadTokens();
+                        var uri = $"https://gameplay.gog.com/games/{gameId}/users/{tokens.user_id}/sessions";
+                        var playtimeJson = Serialization.ToJson(playtimePayload);
+                        var content = new StringContent(playtimeJson, Encoding.UTF8, "application/json");
+
                         var request = new HttpRequestMessage(HttpMethod.Post, uri)
                         {
                             Content = content
@@ -140,36 +139,41 @@ namespace GogOssLibraryNS.Services
                         {
                             using var response = await httpClient.SendAsync(request);
                             response.EnsureSuccessStatusCode();
+                            canUploadPlaytime = true;
                         }
                         catch (Exception ex)
                         {
-                            canUploadPlaytime = false;
                             playniteAPI.Dialogs.ShowErrorMessage(LocalizationManager.Instance.GetString(
                                 LOC.CommonUploadPlaytimeError,
                                 new Dictionary<string, IFluentType> { ["gameTitle"] = (FluentString)gameTitle }));
                             logger.Error(ex, "An error occured during uploading playtime to the cloud.");
                         }
+
                     }
-                }
-                else
-                {
-                    playniteAPI.Dialogs.ShowErrorMessage(LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedInError),
-                        "");
-                    logger.Error("Can't upload playtime, because user is not authenticated.");
-                }
-                if (!canUploadPlaytime)
-                {
-                    var pendingPlaytimeData = GogOssPendingPlaytime.LoadPendingPlaytime();
-                    pendingPlaytimeData.Sessions ??= new();
-                    pendingPlaytimeData.Sessions[gameId] ??= new();
-                    var currentGameSessions = pendingPlaytimeData.Sessions[gameId];
-                    var session = playtimePayload;
-                    currentGameSessions.AddMissing(session);
-                    if (!pendingPlaytimeData.Games.ContainsKey(gameId))
+                    else
                     {
-                        pendingPlaytimeData.Games.Add(gameId, gameTitle);
+                        playniteAPI.Dialogs.ShowErrorMessage(LocalizationManager.Instance.GetString(LOC.ThirdPartyGogNotLoggedInError),
+                            "");
+                        logger.Error("Can't upload playtime, because user is not authenticated.");
                     }
-                    GogOssPendingPlaytime.SavePendingPlaytime(pendingPlaytimeData);
+                    if (!canUploadPlaytime)
+                    {
+                        var pendingPlaytimeData = GogOssPendingPlaytime.LoadPendingPlaytime();
+                        pendingPlaytimeData.Sessions ??= new();
+                        if (!pendingPlaytimeData.Sessions.ContainsKey(gameId))
+                        {
+                            pendingPlaytimeData.Sessions.Add(gameId, new List<PlaytimePayload>());
+                        }
+                        var currentGameSessions = pendingPlaytimeData.Sessions[gameId];
+                        var session = playtimePayload;
+                        currentGameSessions.AddMissing(session);
+                        pendingPlaytimeData.Games ??= new();
+                        if (!pendingPlaytimeData.Games.ContainsKey(gameId))
+                        {
+                            pendingPlaytimeData.Games.Add(gameId, gameTitle);
+                        }
+                        GogOssPendingPlaytime.SavePendingPlaytime(pendingPlaytimeData);
+                    }
                 }
             }, globalProgressOptions);
             return canUploadPlaytime;
