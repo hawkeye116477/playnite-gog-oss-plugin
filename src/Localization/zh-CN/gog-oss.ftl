@@ -1,4 +1,3 @@
-gog-oss-use-vertical-covers = 使用纵向封面
 gog-oss-language = 语言
 gog-oss-beta-channel = Beta 通道
 gog-oss-game-not-installable = { $gameTitle } 似乎没有安装。请在 { $url } 上检查可下载的内容。

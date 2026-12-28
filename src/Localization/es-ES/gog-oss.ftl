@@ -1,4 +1,3 @@
-gog-oss-use-vertical-covers = Usar cubiertas verticales
 gog-oss-language = Idioma
 gog-oss-beta-channel = Canal beta
 gog-oss-game-not-installable = { $gameTitle } no parece ser instalable. Comprueba el contenido descargable en { $url }.
