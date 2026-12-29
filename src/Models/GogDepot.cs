@@ -57,16 +57,16 @@ namespace GogOssLibraryNS.Models
         public class sfcRef
         {
             public long offset { get; set; }
-            public double size { get; set; }
+            public long size { get; set; }
             public string depotHash { get; set; }
         }
 
         public class Chunk
         {
             public string md5 { get; set; }
-            public double size { get; set; }
+            public long size { get; set; }
             public string compressedMd5 { get; set; } = "";
-            public double compressedSize { get; set; }
+            public long compressedSize { get; set; }
             public long offset { get; internal set; }
             public string url { get; set; }
         }

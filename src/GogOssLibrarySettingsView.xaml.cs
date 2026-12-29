@@ -649,9 +649,9 @@ namespace GogOssLibraryNS
                     if (oldOverlayVersion != overlayManifest.overlayVersion || oldWebVersion != overlayManifest.webVersion)
                     {
                         double downloadSizeNumber = 0;
-                        foreach (var file in overlayManifest.files)
+                        foreach (var file in overlayManifest.entries)
                         {
-                            downloadSizeNumber += file.size;
+                            downloadSizeNumber += file.totalSize;
                         }
 
                         var updateInfo = new UpdateInfo

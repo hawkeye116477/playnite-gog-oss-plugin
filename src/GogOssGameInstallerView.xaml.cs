@@ -363,12 +363,12 @@ namespace GogOssLibraryNS
                 {
                     var overlayInstallData = MultiInstallData[0];
                     var overlayManifest = await GogOss.GetOverlayManifest();
-                    if (overlayManifest != null && overlayManifest.files.Count > 0)
+                    if (overlayManifest != null && overlayManifest.entries.Count > 0)
                     {
-                        foreach (var file in overlayManifest.files)
+                        foreach (var file in overlayManifest.entries)
                         {
-                            overlayInstallData.downloadSizeNumber += file.size;
-                            overlayInstallData.installSizeNumber += file.size;
+                            overlayInstallData.downloadSizeNumber += file.totalSize;
+                            overlayInstallData.installSizeNumber += file.totalSize;
                         }
                     }
                     else

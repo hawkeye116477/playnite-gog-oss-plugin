@@ -324,7 +324,8 @@ namespace GogOssLibraryNS
         public static int DefaultConnectionTimeout = 10;
         public static int MaxMaxWorkers = 40;
 
-        public static async Task<GogGameMetaManifest.SizeType> CalculateGameSize(string gameId, Installed installedInfo, string version = "", string buildId = "")
+        public static async Task<GogGameMetaManifest.SizeType> CalculateGameSize(
+            string gameId, Installed installedInfo, string version = "", string buildId = "")
         {
             var downloadProperties = new DownloadProperties
             {
@@ -338,10 +339,12 @@ namespace GogOssLibraryNS
             {
                 downloadProperties.buildId = buildId;
             }
+
             if (version != "")
             {
                 downloadProperties.version = version;
             }
+
             var downloadData = new DownloadManagerData.Download
             {
                 gameID = gameId,
@@ -488,16 +491,23 @@ namespace GogOssLibraryNS
             }
         }
 
-        public static async Task<GogDepot.Depot> GetInstalledBigDepot(Installed installedInfo, string gameId)
+        public static async Task<BigDepot> GetInstalledBigDepot(Installed installedInfo, string gameId)
         {
-            GogDepot.Depot bigDepot = new();
+            BigDepot bigDepot = new();
             var installedDepotPath = Path.Combine(installedInfo.install_path, ".manifest_oss");
-            var installedDepotFile = Path.Combine(installedDepotPath, "bigDepot.json");
+            var installedDepotFile = Path.Combine(installedDepotPath, "bigDepot_v2.json");
             bool correctJson = false;
+            
+            var installedDepotFileV1 = Path.Combine(installedDepotPath, "bigDepot.json");
+            if (File.Exists(installedDepotFileV1))
+            {
+                correctJson = false;
+            }
+            
             if (File.Exists(installedDepotFile))
             {
                 var content = FileSystem.ReadFileAsStringSafe(installedDepotFile);
-                if (!content.IsNullOrWhiteSpace() && Serialization.TryFromJson(content, out GogDepot.Depot newBigDepot))
+                if (!content.IsNullOrWhiteSpace() && Serialization.TryFromJson(content, out BigDepot newBigDepot))
                 {
                     if (newBigDepot != null)
                     {
@@ -506,6 +516,7 @@ namespace GogOssLibraryNS
                     }
                 }
             }
+            
 
             if (!correctJson)
             {
@@ -529,7 +540,74 @@ namespace GogOssLibraryNS
             return bigDepot;
         }
 
-        public static async Task<GogDepot.Depot> CreateNewBigDepot(DownloadManagerData.Download taskData)
+        public static BigDepotEntry CreateBigDepotEntry(GogDepot.Item depotItem, string depotHash, string productId)
+        {
+            if (depotItem.sfcRef != null)
+            {
+                depotItem.sfcRef.depotHash = depotHash;
+            }
+
+            depotItem.product_id = productId;
+            var entry = new BigDepotEntry();
+            var checksum = depotItem.md5;
+            var checksumType = ChecksumAlgorithm.md5;
+            if (string.IsNullOrEmpty(checksum))
+            {
+                checksum = depotItem.sha256;
+                checksumType = ChecksumAlgorithm.sha256;
+            }
+
+            entry.checksum = checksum;
+            entry.checksumAlgorithm = checksumType;
+            entry.chunks = depotItem.chunks;
+            entry.flags = depotItem.flags;
+            entry.manifestVersion = 2;
+            entry.path = depotItem.path.TrimStart('/', '\\');
+            entry.productId = depotItem.product_id;
+
+            var eType = EntryType.File;
+            if (string.Equals(depotItem.type ?? "", "DepotDiff", StringComparison.OrdinalIgnoreCase))
+            {
+                eType = EntryType.Patch;
+                entry.patchInfo = new PatchInfo
+                {
+                    source = new PatchInfo.PatchSource
+                    {
+                        path = depotItem.path_source,
+                        checksum = depotItem.md5_source,
+                    },
+                    target = new PatchInfo.PatchTarget()
+                    {
+                        path = depotItem.path_target,
+                        checksum = depotItem.md5_target,
+                    },
+                };
+            }
+            else if (string.Equals(depotItem.type ?? "", "DepotDirectory", StringComparison.OrdinalIgnoreCase))
+            {
+                eType = EntryType.Directory;
+            }
+
+            if (depotItem.sfcRef != null)
+            {
+                entry.sfcRef = new GogDepot.sfcRef
+                {
+                    depotHash = depotHash,
+                    size = depotItem.sfcRef.size,
+                    offset = depotItem.sfcRef.offset,
+                };
+            }
+
+            entry.type = eType;
+            if (depotItem.chunks?.Count > 0)
+            {
+                entry.totalCompressedSize = depotItem.chunks.Sum(i => i.compressedSize);
+                entry.totalSize = depotItem.chunks.Sum(i => i.size);
+            }
+            return entry;
+        }
+
+        public static async Task<BigDepot> CreateNewBigDepot(DownloadManagerData.Download taskData)
         {
             GogDownloadApi gogDownloadApi = new();
             Dictionary<string, List<string>> depotHashes = new();
@@ -550,128 +628,168 @@ namespace GogOssLibraryNS
                 }
             }
 
-            GogDepot.Depot bigDepot = new();
+            BigDepot bigDepot = new();
+
             var metaManifest = new GogGameMetaManifest();
-            if (taskData.downloadItemType == DownloadItemType.Game || taskData.downloadItemType == DownloadItemType.Dependency)
+            if (taskData.downloadItemType is DownloadItemType.Game or DownloadItemType.Dependency)
             {
                 metaManifest = await gogDownloadApi.GetGameMetaManifest(taskData);
             }
-
-            bigDepot.version = metaManifest.version;
 
             foreach (var depotHash in depotHashes)
             {
                 foreach (var singleDepotHash in depotHash.Value)
                 {
-                    var depotManifest = await gogDownloadApi.GetDepotInfo(singleDepotHash, taskData, bigDepot.version);
+                    var depotManifest = await gogDownloadApi.GetDepotInfo(singleDepotHash, taskData, metaManifest.version);
                     if (depotManifest.depot.items.Count > 0)
                     {
                         foreach (var depotItem in depotManifest.depot.items)
                         {
-                            if (depotItem.sfcRef != null)
-                            {
-                                depotItem.sfcRef.depotHash = singleDepotHash;
-                            }
-
-                            depotItem.product_id = depotHash.Key;
-                            bigDepot.items.Add(depotItem);
+                            var entry = CreateBigDepotEntry(depotItem, singleDepotHash, depotHash.Key);
+                            bigDepot.entries.Add(entry);
                         }
                     }
 
                     if (depotManifest.depot.smallFilesContainer?.chunks.Count > 0)
                     {
-                        depotManifest.depot.smallFilesContainer.product_id = depotHash.Key;
-                        if (!bigDepot.sfcContainersByHash.ContainsKey(singleDepotHash))
+                        bigDepot.sfcContainers ??= new List<BigDepot.SmallFilesContainer>();
+                        var sfcEntry = new BigDepot.SmallFilesContainer
                         {
-                            bigDepot.sfcContainersByHash.Add(singleDepotHash, depotManifest.depot.smallFilesContainer);
-                        }
+                            chunks = depotManifest.depot.smallFilesContainer.chunks,
+                            depotHash = singleDepotHash,
+                            productId = depotHash.Key,
+                            totalCompressedSize = depotManifest.depot.smallFilesContainer.chunks.Sum(i => i.compressedSize),
+                            totalSize = depotManifest.depot.smallFilesContainer.chunks.Sum(i => i.size)
+                        };
+                        bigDepot.sfcContainers.Add(sfcEntry);
                     }
 
                     if (depotManifest.depot.files.Count > 0)
                     {
                         foreach (var depotFile in depotManifest.depot.files)
                         {
-                            depotFile.product_id = depotHash.Key;
-                            bigDepot.files.Add(depotFile);
+                            var entry = new BigDepotEntry
+                            {
+                                productId = depotHash.Key,
+                                checksum = depotFile.hash,
+                                checksumAlgorithm = ChecksumAlgorithm.md5,
+                                manifestVersion = 1,
+                                path = depotFile.path.TrimStart('/', '\\'),
+                                v1FileInfo = new BigDepotEntry.BigDepotFilev1
+                                {
+                                    offset = depotFile.offset,
+                                    url = depotFile.url
+                                },
+                                totalCompressedSize = depotFile.size,
+                                totalSize = depotFile.size,
+                            };
+                            var flags = new List<string>();
+                            if (depotFile.support)
+                            {
+                                flags.Add("support");
+                            }
+
+                            entry.flags = flags;
+
+                            var eType = EntryType.File;
+                            if (depotFile.directory == true)
+                            {
+                                eType = EntryType.Directory;
+                            }
+
+                            entry.type = eType;
+                            bigDepot.entries.Add(entry);
                         }
                     }
                 }
-            }
 
-            if (taskData.downloadItemType == DownloadItemType.Game || taskData.downloadItemType == DownloadItemType.Dependency)
-            {
-                var depots = metaManifest.depots;
-                if (metaManifest.version == 1)
+                if (taskData.downloadItemType is DownloadItemType.Game or DownloadItemType.Dependency)
                 {
-                    depots = metaManifest.product.depots;
-                }
-
-                foreach (var depot in depots)
-                {
-                    if (!depot.redist.IsNullOrEmpty() && !depot.targetDir.IsNullOrEmpty())
+                    var depots = metaManifest.depots;
+                    if (metaManifest.version == 1)
                     {
-                        var dependManifest = await GogDownloadApi.GetRedistInfo(depot.redist);
-                        var dependData = new DownloadManagerData.Download
-                        {
-                            gameID = depot.redist,
-                            downloadItemType = DownloadItemType.Dependency
-                        };
-                        dependData.downloadProperties = new DownloadProperties
-                        {
-                            os = taskData.downloadProperties.os,
-                        };
+                        depots = metaManifest.product.depots;
+                    }
 
-                        var depotManifest = await gogDownloadApi.GetDepotInfo(dependManifest.manifest, dependData);
-                        if (depotManifest.depot.items.Count > 0)
+                    foreach (var depot in depots)
+                    {
+                        if (!depot.redist.IsNullOrEmpty() && !depot.targetDir.IsNullOrEmpty())
                         {
-                            foreach (var depotItem in depotManifest.depot.items)
+                            var dependManifest = await GogDownloadApi.GetRedistInfo(depot.redist);
+                            var dependData = new DownloadManagerData.Download
                             {
-                                depotItem.redistTargetDir = depot.targetDir;
-                                bigDepot.items.Add(depotItem);
+                                gameID = depot.redist,
+                                downloadItemType = DownloadItemType.Dependency,
+                                downloadProperties = new DownloadProperties
+                                {
+                                    os = taskData.downloadProperties.os,
+                                }
+                            };
+
+                            var depotManifest = await gogDownloadApi.GetDepotInfo(dependManifest.manifest, dependData);
+                            if (depotManifest.depot.items.Count > 0)
+                            {
+                                foreach (var depotItem in depotManifest.depot.items)
+                                {
+                                    var entry = CreateBigDepotEntry(depotItem, depot.manifest, depotHash.Key);
+                                    entry.redistTargetDir = depot.targetDir;
+                                    bigDepot.entries.Add(entry);
+                                }
                             }
                         }
                     }
                 }
-            }
-            else if (taskData.downloadItemType == DownloadItemType.Overlay)
-            {
-                bigDepot = await GetOverlayManifest();
-            }
-            else if (taskData.downloadItemType == DownloadItemType.Extra)
-            {
-                var extrasManifest = await GetExtras(taskData.gameID.Split('_')[0]);
-                var extraId = taskData.gameID.Split('_')[1];
-                var matchingExtra = extrasManifest.FirstOrDefault(e => e.ManualUrl.Contains(extraId));
-                var file = new GogDepot.DepotFile
+                else if (taskData.downloadItemType == DownloadItemType.Overlay)
                 {
-                    product_id = taskData.gameID,
-                    size = (long)taskData.downloadSizeNumber,
-                    url = $"https://www.gog.com{matchingExtra.ManualUrl}",
-                    path = "/"
-                };
-                bigDepot.files.Add(file);
-            }
-            else if (taskData.downloadItemType == DownloadItemType.Tools)
-            {
-                if (taskData.gameID == "comet")
+                    bigDepot = await GetOverlayManifest();
+                }
+                else if (taskData.downloadItemType == DownloadItemType.Extra)
                 {
-                    var versionInfoContent = await Comet.GetVersionInfoContent();
-                    if (versionInfoContent.Tag_name != null)
+                    var extrasManifest = await GetExtras(taskData.gameID.Split('_')[0]);
+                    var extraId = taskData.gameID.Split('_')[1];
+                    var matchingExtra = extrasManifest.FirstOrDefault(e => e.ManualUrl.Contains(extraId));
+                    var entry = new BigDepotEntry
                     {
-                        var assetUrl =
-                            $"https://github.com/imLinguin/comet/releases/download/{versionInfoContent.Tag_name}/comet-x86_64-pc-windows-msvc.exe";
-                        var newAsset = versionInfoContent.Assets.FirstOrDefault(a => a.Browser_download_url == assetUrl);
-                        if (newAsset != null)
+                        type = EntryType.File,
+                        productId = taskData.gameID,
+                        manifestVersion = 1,
+                        path = "/",
+                        v1FileInfo = new BigDepotEntry.BigDepotFilev1
                         {
-                            var file = new GogDepot.DepotFile
+                            url = $"https://www.gog.com{matchingExtra.ManualUrl}"
+                        },
+                        totalCompressedSize = (long)taskData.downloadSizeNumber
+                    };
+                    bigDepot.entries.Add(entry);
+                }
+                else if (taskData.downloadItemType == DownloadItemType.Tools)
+                {
+                    if (taskData.gameID == "comet")
+                    {
+                        var versionInfoContent = await Comet.GetVersionInfoContent();
+                        if (versionInfoContent.Tag_name != null)
+                        {
+                            var assetUrl =
+                                $"https://github.com/imLinguin/comet/releases/download/{versionInfoContent.Tag_name}/comet-x86_64-pc-windows-msvc.exe";
+                            var newAsset = versionInfoContent.Assets.FirstOrDefault(a => a.Browser_download_url == assetUrl);
+                            if (newAsset != null)
                             {
-                                product_id = taskData.gameID,
-                                size = (long)taskData.downloadSizeNumber,
-                                url = assetUrl,
-                                hash = newAsset.Digest.Replace("sha256:", ""),
-                                path = "/"
-                            };
-                            bigDepot.files.Add(file);
+                                var entry = new BigDepotEntry
+                                {
+                                    type = EntryType.File,
+                                    productId = taskData.gameID,
+                                    manifestVersion = 1,
+                                    path = "/",
+                                    v1FileInfo = new BigDepotEntry.BigDepotFilev1
+                                    {
+                                        url = assetUrl
+                                    },
+                                    checksumAlgorithm = ChecksumAlgorithm.sha256,
+                                    checksum = newAsset.Digest.Replace("sha256:", ""),
+                                    totalCompressedSize = (long)taskData.downloadSizeNumber,
+                                };
+                                bigDepot.entries.Add(entry);
+                            }
                         }
                     }
                 }
@@ -729,9 +847,9 @@ namespace GogOssLibraryNS
             return gogExtras;
         }
 
-        public static async Task<GogDepot.Depot> GetOverlayManifest()
+        public static async Task<BigDepot> GetOverlayManifest()
         {
-            var depotManifest = new GogDepot.Depot();
+            var depotManifest = new BigDepot();
             bool correctJson = false;
 
             var cacheInfoFileName = "galaxy-overlay.json";
@@ -748,7 +866,7 @@ namespace GogOssLibraryNS
             if (File.Exists(cacheInfoFile))
             {
                 var content = File.ReadAllText(cacheInfoFile);
-                if (!string.IsNullOrWhiteSpace(content) && Serialization.TryFromJson(content, out GogDepot.Depot newManifest))
+                if (!string.IsNullOrWhiteSpace(content) && Serialization.TryFromJson(content, out BigDepot newManifest))
                 {
                     if (newManifest != null)
                     {
@@ -760,9 +878,11 @@ namespace GogOssLibraryNS
 
             if (!correctJson)
             {
-                List<ComponentChoice> components = new();
-                components.Add(ComponentChoice.Web);
-                components.Add(ComponentChoice.Overlay);
+                List<ComponentChoice> components = new()
+                {
+                    ComponentChoice.Web,
+                    ComponentChoice.Overlay
+                };
                 var gogDownloadApi = new GogDownloadApi();
                 foreach (var component in components)
                 {
@@ -779,27 +899,29 @@ namespace GogOssLibraryNS
 
                     foreach (var file in componentManifest.files)
                     {
-                        var depotFile = new GogDepot.DepotFile
+                        var entry = new BigDepotEntry
                         {
-                            hash = file.hash,
+                            checksum = file.hash,
+                            checksumAlgorithm = ChecksumAlgorithm.md5,
                             path = file.path,
-                            product_id = "galaxy-overlay",
-                            size = file.size,
+                            productId = "galaxy-overlay"
+                        };
+                        entry.totalCompressedSize = entry.totalSize = file.size;
+                        entry.v1FileInfo = new BigDepotEntry.BigDepotFilev1
+                        {
                             url = $"{componentManifest.baseURI}/{file.resource}"
                         };
-                        depotManifest.files.Add(depotFile);
+                        depotManifest.entries ??= new List<BigDepotEntry>();
+                        depotManifest.entries.Add(entry);
                     }
                 }
-
-                if (depotManifest != null)
+                
+                if (!Directory.Exists(cachePath))
                 {
-                    if (!Directory.Exists(cachePath))
-                    {
-                        Directory.CreateDirectory(cachePath);
-                    }
-
-                    File.WriteAllText(cacheInfoFile, Serialization.ToJson(depotManifest));
+                    Directory.CreateDirectory(cachePath);
                 }
+
+                File.WriteAllText(cacheInfoFile, Serialization.ToJson(depotManifest));
             }
 
             return depotManifest;

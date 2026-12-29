@@ -212,9 +212,8 @@ namespace GogOssLibraryNS
                                 MaxDegreeOfParallelism = CommonHelpers.CpuThreadsNumber - 1
                             };
 
-                            var entries = bigDepot.items.Select(i => (i.product_id, i.path))
-                                                  .Concat(bigDepot.files.Select(f => (f.product_id, f.path)))
-                                                  .Where(e => selectedKeys.Contains(e.product_id))
+                            var entries = bigDepot.entries.Select(i => (i.productId, i.path))
+                                                  .Where(e => selectedKeys.Contains(e.productId))
                                                   .ToList();
                             Parallel.ForEach(entries, options, e =>
                             {

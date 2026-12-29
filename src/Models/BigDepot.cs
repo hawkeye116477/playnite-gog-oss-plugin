@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using static GogOssLibraryNS.Models.GogDepot;
 
 namespace GogOssLibraryNS.Models
 {
@@ -8,23 +7,38 @@ namespace GogOssLibraryNS.Models
     {
         public string overlayVersion { get; set; }
         public string webVersion { get; set; }
-        public Dictionary<string, BigDepotEntry> entries { get; set; } = new();
+        public List<BigDepotEntry> entries { get; set; } = new();
+
+        public class SmallFilesContainer
+        {
+            public List<GogDepot.Chunk> chunks { get; set; }
+            public string depotHash { get; set; }
+            public string productId { get; set; }
+            public long totalSize { get; set; }
+            public long totalCompressedSize { get; set; }
+        }
+        public List<SmallFilesContainer> sfcContainers { get; set; }
     }
 
     public class BigDepotEntry
     {
         public string path { get; set; } = "";
-        public List<Chunk> chunks { get; set; }
+        public List<GogDepot.Chunk> chunks { get; set; }
         public EntryType type { get; set; } = EntryType.File;
         public List<string> flags { get; set; }
         public string checksum { get; set; } = "";
         public ChecksumAlgorithm checksumAlgorithm { get; set; } = ChecksumAlgorithm.md5;
-        public sfcRef sfcRef { get; set; }
+        public GogDepot.sfcRef sfcRef { get; set; }
         public string redistTargetDir { get; set; }
-        public PatchTarget patchTarget { get; set; }
+        public PatchInfo patchInfo { get; set; }
         public string productId { get; set; }
-        public long offset { get; set; }
-        public string url { get; set; }
+
+        public BigDepotFilev1 v1FileInfo { get; set; }
+        public class BigDepotFilev1
+        {
+            public long offset { get; set; }
+            public string url { get; set; }
+        }
         public long totalSize { get; set; } = 0;
         public long totalCompressedSize { get; set; } = 0;
         public int manifestVersion = 2;
@@ -35,7 +49,6 @@ namespace GogOssLibraryNS.Models
         File,
         Directory,
         Patch,
-        Sfc
     }
 
     public enum ChecksumAlgorithm
@@ -44,11 +57,24 @@ namespace GogOssLibraryNS.Models
         sha256
     }
 
-    public class PatchTarget
+    public class PatchInfo
     {
-        public string path { get; set; } = "";
-        public double size { get; set; } = 0;
-        public string checksum { get; set; } = "";
-        public ChecksumAlgorithm checksumAlgorithm { get; set; } = ChecksumAlgorithm.md5;
+        public class PatchSource
+        {
+            public string path { get; set; } = "";
+            public string checksum { get; set; } = "";
+            public ChecksumAlgorithm checksumAlgorithm { get; set; } = ChecksumAlgorithm.md5;
+        }
+
+        public class PatchTarget
+        {
+            public double size { get; set; } = 0;
+            public string path { get; set; } = "";
+            public string checksum { get; set; } = "";
+            public ChecksumAlgorithm checksumAlgorithm { get; set; } = ChecksumAlgorithm.md5;
+        }
+
+        public PatchSource source { get; set; } = new();
+        public PatchTarget target { get; set; } = new();
     }
 }
