@@ -561,7 +561,6 @@ namespace GogOssLibraryNS
             entry.checksumAlgorithm = checksumType;
             entry.chunks = depotItem.chunks;
             entry.flags = depotItem.flags;
-            entry.manifestVersion = 2;
             entry.path = depotItem.path.TrimStart('/', '\\');
             entry.productId = depotItem.product_id;
 
@@ -603,6 +602,11 @@ namespace GogOssLibraryNS
             {
                 entry.totalCompressedSize = depotItem.chunks.Sum(i => i.compressedSize);
                 entry.totalSize = depotItem.chunks.Sum(i => i.size);
+                if (entry.checksum.IsNullOrEmpty() && depotItem.chunks.Count == 1)
+                {
+                    entry.checksum = entry.chunks[0].md5;
+                    entry.checksumAlgorithm = ChecksumAlgorithm.md5;
+                }
             }
             return entry;
         }
@@ -673,7 +677,6 @@ namespace GogOssLibraryNS
                                 productId = depotHash.Key,
                                 checksum = depotFile.hash,
                                 checksumAlgorithm = ChecksumAlgorithm.md5,
-                                manifestVersion = 1,
                                 path = depotFile.path.TrimStart('/', '\\'),
                                 v1FileInfo = new BigDepotEntry.BigDepotFilev1
                                 {
@@ -752,7 +755,6 @@ namespace GogOssLibraryNS
                     {
                         type = EntryType.File,
                         productId = taskData.gameID,
-                        manifestVersion = 1,
                         path = "/",
                         v1FileInfo = new BigDepotEntry.BigDepotFilev1
                         {
@@ -778,7 +780,6 @@ namespace GogOssLibraryNS
                                 {
                                     type = EntryType.File,
                                     productId = taskData.gameID,
-                                    manifestVersion = 1,
                                     path = "/",
                                     v1FileInfo = new BigDepotEntry.BigDepotFilev1
                                     {

@@ -2,7 +2,7 @@
 
 namespace GogOssLibraryNS.Models
 {
-    // This will be v2
+    // BigDepot v2
     public class BigDepot
     {
         public string overlayVersion { get; set; }
@@ -41,7 +41,6 @@ namespace GogOssLibraryNS.Models
         }
         public long totalSize { get; set; } = 0;
         public long totalCompressedSize { get; set; } = 0;
-        public int manifestVersion = 2;
     }
 
     public enum EntryType
