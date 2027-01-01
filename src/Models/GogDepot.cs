@@ -6,40 +6,27 @@ namespace GogOssLibraryNS.Models
     {
         public Depot depot { get; set; } = new();
 
-        public class DepotFileInfo
-        {
-            public long size { get; set; }
-            public int totalChunks { get; set; }
-        }
-
         public class Depot
         {
-            public List<Item> items { get; set; } = new List<Item>();
+            public List<Item> items { get; set; }
             public Smallfilescontainer smallFilesContainer { get; set; }
-            public Dictionary<string, Smallfilescontainer> sfcContainersByHash { get; set; } = new();
-            public List<DepotFile> files { get; set; } = new();
-            public int version { get; set; }
-            public string overlayVersion { get; set; }
-            public string webVersion { get; set; }
+            public List<DepotFile> files { get; set; }
+            public int version { get; set; } = 1;
         }
 
         public class Item
         {
             public string path { get; set; } = "";
-            public string target { get; set; } = "";
             public List<Chunk> chunks { get; set; } = new List<Chunk>();
             public string type { get; set; } = "";
             public List<string> flags { get; set; }
-            public string sha256 { get; set; } = "";
-            public string md5 { get; set; } = "";
+            public string sha256 { get; set; }
+            public string md5 { get; set; }
             public sfcRef sfcRef { get; set; }
-            public string redistTargetDir { get; set; }
-            public string md5_source { get; set; } = "";
-            public string md5_target { get; set; } = "";
-            public string path_source { get; set; } = "";
-            public string path_target { get; set; } = "";
-            public string product_id { get; set; }
-            public double target_size { get; set; } = 0;
+            public string md5_source { get; set; }
+            public string md5_target { get; set; }
+            public string path_source { get; set; }
+            public string path_target { get; set; }
         }
 
         public class DepotFile
@@ -50,7 +37,6 @@ namespace GogOssLibraryNS.Models
             public string path { get; set; } = "";
             public long size { get; set; }
             public bool support { get; set; } = false;
-            public string product_id { get; set; }
             public bool? directory { get; set; }
         }
 
@@ -67,8 +53,7 @@ namespace GogOssLibraryNS.Models
             public long size { get; set; }
             public string compressedMd5 { get; set; } = "";
             public long compressedSize { get; set; }
-            public long offset { get; internal set; }
-            public string url { get; set; }
+          
         }
 
         public class Smallfilescontainer

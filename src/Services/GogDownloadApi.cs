@@ -613,7 +613,7 @@ namespace GogOssLibraryNS.Services
                 }
 
                 depotManifest = Serialization.FromJson<GogDepot>(result);
-                if (depotManifest.depot.files.Count > 0)
+                if (depotManifest.depot.files?.Count > 0)
                 {
                     foreach (var depotFile in depotManifest.depot.files)
                     {
@@ -621,7 +621,7 @@ namespace GogOssLibraryNS.Services
                     }
                 }
 
-                if (depotManifest.depot.items.Count > 0)
+                if (depotManifest.depot.items?.Count > 0)
                 {
                     foreach (var depotItem in depotManifest.depot.items)
                     {

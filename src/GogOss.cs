@@ -495,7 +495,7 @@ namespace GogOssLibraryNS
         {
             BigDepot bigDepot = new();
             var installedDepotPath = Path.Combine(installedInfo.install_path, ".manifest_oss");
-            var installedDepotFile = Path.Combine(installedDepotPath, "bigDepot_v2.json");
+            var installedDepotFile = Path.Combine(installedDepotPath, "bigDepot.json");
             bool correctJson = false;
             
             var installedDepotFileV1 = Path.Combine(installedDepotPath, "bigDepot.json");
@@ -540,14 +540,13 @@ namespace GogOssLibraryNS
             return bigDepot;
         }
 
-        public static BigDepotEntry CreateBigDepotEntry(GogDepot.Item depotItem, string depotHash, string productId)
+        public static BigDepotEntry CreateBigDepotEntry(GogDepot.Item depotItem, string depotHash, string productId, long targetSize = 0)
         {
             if (depotItem.sfcRef != null)
             {
                 depotItem.sfcRef.depotHash = depotHash;
             }
 
-            depotItem.product_id = productId;
             var entry = new BigDepotEntry();
             var checksum = depotItem.md5;
             var checksumType = ChecksumAlgorithm.md5;
@@ -562,7 +561,7 @@ namespace GogOssLibraryNS
             entry.chunks = depotItem.chunks;
             entry.flags = depotItem.flags;
             entry.path = depotItem.path.TrimStart('/', '\\');
-            entry.productId = depotItem.product_id;
+            entry.productId = productId;
 
             var eType = EntryType.File;
             if (string.Equals(depotItem.type ?? "", "DepotDiff", StringComparison.OrdinalIgnoreCase))
@@ -579,6 +578,7 @@ namespace GogOssLibraryNS
                     {
                         path = depotItem.path_target,
                         checksum = depotItem.md5_target,
+                        size = targetSize
                     },
                 };
             }
@@ -668,7 +668,7 @@ namespace GogOssLibraryNS
                         bigDepot.sfcContainers.Add(sfcEntry);
                     }
 
-                    if (depotManifest.depot.files.Count > 0)
+                    if (depotManifest.depot.files?.Count > 0)
                     {
                         foreach (var depotFile in depotManifest.depot.files)
                         {
@@ -730,7 +730,7 @@ namespace GogOssLibraryNS
                             };
 
                             var depotManifest = await gogDownloadApi.GetDepotInfo(dependManifest.manifest, dependData);
-                            if (depotManifest.depot.items.Count > 0)
+                            if (depotManifest.depot.items?.Count > 0)
                             {
                                 foreach (var depotItem in depotManifest.depot.items)
                                 {
@@ -742,55 +742,56 @@ namespace GogOssLibraryNS
                         }
                     }
                 }
-                else if (taskData.downloadItemType == DownloadItemType.Overlay)
+            }
+            
+            if (taskData.downloadItemType == DownloadItemType.Overlay)
+            {
+                bigDepot = await GetOverlayManifest();
+            }
+            else if (taskData.downloadItemType == DownloadItemType.Extra)
+            {
+                var extrasManifest = await GetExtras(taskData.gameID.Split('_')[0]);
+                var extraId = taskData.gameID.Split('_')[1];
+                var matchingExtra = extrasManifest.FirstOrDefault(e => e.ManualUrl.Contains(extraId));
+                var entry = new BigDepotEntry
                 {
-                    bigDepot = await GetOverlayManifest();
-                }
-                else if (taskData.downloadItemType == DownloadItemType.Extra)
-                {
-                    var extrasManifest = await GetExtras(taskData.gameID.Split('_')[0]);
-                    var extraId = taskData.gameID.Split('_')[1];
-                    var matchingExtra = extrasManifest.FirstOrDefault(e => e.ManualUrl.Contains(extraId));
-                    var entry = new BigDepotEntry
+                    type = EntryType.File,
+                    productId = taskData.gameID,
+                    path = "/",
+                    v1FileInfo = new BigDepotEntry.BigDepotFilev1
                     {
-                        type = EntryType.File,
-                        productId = taskData.gameID,
-                        path = "/",
-                        v1FileInfo = new BigDepotEntry.BigDepotFilev1
-                        {
-                            url = $"https://www.gog.com{matchingExtra.ManualUrl}"
-                        },
-                        totalCompressedSize = (long)taskData.downloadSizeNumber
-                    };
-                    bigDepot.entries.Add(entry);
-                }
-                else if (taskData.downloadItemType == DownloadItemType.Tools)
+                        url = $"https://www.gog.com{matchingExtra.ManualUrl}"
+                    },
+                    totalCompressedSize = (long)taskData.downloadSizeNumber
+                };
+                bigDepot.entries.Add(entry);
+            }
+            else if (taskData.downloadItemType == DownloadItemType.Tools)
+            {
+                if (taskData.gameID == "comet")
                 {
-                    if (taskData.gameID == "comet")
+                    var versionInfoContent = await Comet.GetVersionInfoContent();
+                    if (versionInfoContent.Tag_name != null)
                     {
-                        var versionInfoContent = await Comet.GetVersionInfoContent();
-                        if (versionInfoContent.Tag_name != null)
+                        var assetUrl =
+                            $"https://github.com/imLinguin/comet/releases/download/{versionInfoContent.Tag_name}/comet-x86_64-pc-windows-msvc.exe";
+                        var newAsset = versionInfoContent.Assets.FirstOrDefault(a => a.Browser_download_url == assetUrl);
+                        if (newAsset != null)
                         {
-                            var assetUrl =
-                                $"https://github.com/imLinguin/comet/releases/download/{versionInfoContent.Tag_name}/comet-x86_64-pc-windows-msvc.exe";
-                            var newAsset = versionInfoContent.Assets.FirstOrDefault(a => a.Browser_download_url == assetUrl);
-                            if (newAsset != null)
+                            var entry = new BigDepotEntry
                             {
-                                var entry = new BigDepotEntry
+                                type = EntryType.File,
+                                productId = taskData.gameID,
+                                path = "/",
+                                v1FileInfo = new BigDepotEntry.BigDepotFilev1
                                 {
-                                    type = EntryType.File,
-                                    productId = taskData.gameID,
-                                    path = "/",
-                                    v1FileInfo = new BigDepotEntry.BigDepotFilev1
-                                    {
-                                        url = assetUrl
-                                    },
-                                    checksumAlgorithm = ChecksumAlgorithm.sha256,
-                                    checksum = newAsset.Digest.Replace("sha256:", ""),
-                                    totalCompressedSize = (long)taskData.downloadSizeNumber,
-                                };
-                                bigDepot.entries.Add(entry);
-                            }
+                                    url = assetUrl
+                                },
+                                checksumAlgorithm = ChecksumAlgorithm.sha256,
+                                checksum = newAsset.Digest.Replace("sha256:", ""),
+                                totalCompressedSize = (long)taskData.downloadSizeNumber,
+                            };
+                            bigDepot.entries.Add(entry);
                         }
                     }
                 }

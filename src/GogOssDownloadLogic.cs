@@ -1002,9 +1002,9 @@ namespace GogOssLibraryNS
 
             var sfcHashesToDownload = new HashSet<string>();
 
-            var downloadJobs = new List<(string filePath, long offset, GogDepot.Chunk chunk, DepotFileType depotFileType, string productId, int manifestVersion, long fileSize, int totalChunks)>();
+            var downloadJobs = new List<GamesDownloadJob>();
 
-            var downloadChannel = Channel.CreateUnbounded<(string filePath, long offset, GogDepot.Chunk chunk, DepotFileType depotFileType, string productId, int manifestVersion, long fileSize, int totalChunks)>(new UnboundedChannelOptions()
+            var downloadChannel = Channel.CreateUnbounded<GamesDownloadJob>(new UnboundedChannelOptions()
             {
                 SingleReader = false,
                 SingleWriter = false,
@@ -1064,7 +1064,7 @@ namespace GogOssLibraryNS
                 }
 
                 shouldDownloadSfc = sfcHashesToDownload.Any();
-                
+
                 //
                 // STEP 1.2: SFC Container Initialization
                 //
@@ -1096,10 +1096,9 @@ namespace GogOssLibraryNS
 
                             if (foundFirstIncompleteChunk)
                             {
-                                chunk.offset = sfcPos;
                                 if (!resumeState.IsCompleted(sfcFilePath, chunk.compressedMd5))
                                 {
-                                    downloadJobs.Add((sfcFilePath, sfcPos, chunk, depotFileType, sfc.productId, 2, sfcTotalDecSize, chunks.Count));
+                                    downloadJobs.Add(new GamesDownloadJob(sfcFilePath, sfcPos, chunk, depotFileType, sfc.productId, 2, sfcTotalDecSize, chunks.Count, ""));
                                 }
                             }
                             else if (sfcPos + chunkSize <= currentSfcSize)
@@ -1109,10 +1108,9 @@ namespace GogOssLibraryNS
                             }
                             else
                             {
-                                chunk.offset = sfcPos;
                                 if (!resumeState.IsCompleted(sfcFilePath, chunk.compressedMd5))
                                 {
-                                    downloadJobs.Add((sfcFilePath, sfcPos, chunk, depotFileType, sfc.productId, 2, sfcTotalDecSize, chunks.Count));
+                                    downloadJobs.Add(new GamesDownloadJob(sfcFilePath, sfcPos, chunk, depotFileType, sfc.productId, 2, sfcTotalDecSize, chunks.Count, ""));
                                 }
                                 else
                                 {
@@ -1127,7 +1125,7 @@ namespace GogOssLibraryNS
                         }
                     }
                 }
-                
+
                 //
                 // STEP 1.3: Job creatiom
                 //
@@ -1174,7 +1172,7 @@ namespace GogOssLibraryNS
                     {
                         depotFileType = DepotFileType.Patch;
                     }
-                    
+
                     var targetDirectory = Path.GetDirectoryName(filePath);
                     if (entry.type == EntryType.Directory)
                     {
@@ -1226,7 +1224,7 @@ namespace GogOssLibraryNS
                     }
 
                     totalSize += expectedFileSize;
-                    
+
                     if (entry.sfcRef == null || !shouldDownloadSfc)
                     {
                         totalCompressedSize += expectedFileCompressedSize;
@@ -1237,11 +1235,11 @@ namespace GogOssLibraryNS
                     {
                         chunksCount = entry.chunks.Count;
                     }
-                    
+
                     long currentFileSize = File.Exists(filePath) ? new FileInfo(filePath).Length : 0;
                     long pos = 0;
                     bool foundFirstIncompleteChunk = false;
-                    
+
                     if (File.Exists(filePath))
                     {
                         if (currentFileSize > expectedFileSize)
@@ -1261,11 +1259,10 @@ namespace GogOssLibraryNS
 
                                 if (foundFirstIncompleteChunk)
                                 {
-                                    chunk.offset = pos;
                                     if (!resumeState.IsCompleted(filePath, chunk.compressedMd5))
                                     {
-                                        downloadJobs.Add((
-                                            filePath, pos, chunk, depotFileType, entry.productId, 2, expectedFileSize, chunksCount));
+                                        downloadJobs.Add(new GamesDownloadJob(
+                                            filePath, pos, chunk, depotFileType, entry.productId, 2, expectedFileSize, chunksCount, ""));
                                     }
                                     else
                                     {
@@ -1280,11 +1277,10 @@ namespace GogOssLibraryNS
                                 }
                                 else
                                 {
-                                    chunk.offset = pos;
                                     if (!resumeState.IsCompleted(filePath, chunk.compressedMd5))
                                     {
-                                        downloadJobs.Add((
-                                            filePath, pos, chunk, depotFileType, entry.productId, 2, expectedFileSize, chunksCount));
+                                        downloadJobs.Add(new GamesDownloadJob(
+                                            filePath, pos, chunk, depotFileType, entry.productId, 2, expectedFileSize, chunksCount, ""));
                                     }
                                     else
                                     {
@@ -1305,20 +1301,18 @@ namespace GogOssLibraryNS
                             }
                         }
                     }
-                    
+
                     if (entry.chunks == null || entry.chunks.Count == 0)
                     {
                         var v1Chunk = new GogDepot.Chunk
                         {
-                            offset = entry.v1FileInfo.offset,
                             size = expectedFileSize,
                             compressedSize = expectedFileSize,
                             compressedMd5 = entry.checksum,
-                            url = entry.v1FileInfo.url
                         };
                         if (currentFileSize != expectedFileSize && !resumeState.IsCompleted(filePath, v1Chunk.compressedMd5))
                         {
-                            downloadJobs.Add((filePath, 0, v1Chunk, depotFileType, entry.productId, 1, expectedFileSize, 1));
+                            downloadJobs.Add(new GamesDownloadJob(filePath, entry.v1FileInfo.offset, v1Chunk, depotFileType, entry.productId, 1, expectedFileSize, 1, entry.v1FileInfo.url));
                         }
                         else
                         {
@@ -1369,7 +1363,7 @@ namespace GogOssLibraryNS
             downloadJobs = null;
 
 
-            async Task DownloadChunk((string filePath, long offset, GogDepot.Chunk chunk, DepotFileType depotFileType, string productId, int manifestVersion, long fileSize, int totalChunks) job)
+            async Task DownloadChunk(GamesDownloadJob job)
             {
                 var chunk = job.chunk;
 
@@ -1426,7 +1420,7 @@ namespace GogOssLibraryNS
                             if (isV1 && job.depotFileType != DepotFileType.Redist)
                             {
                                 url = currentSecureLink.formatted_url.Replace("{GALAXY_PATH}",
-                                    Path.GetFileName(chunk.url));
+                                    Path.GetFileName(job.url));
                             }
                             else
                             {
@@ -1438,8 +1432,8 @@ namespace GogOssLibraryNS
 
                             if (isV1)
                             {
-                                long start = job.chunk.offset;
-                                long end = job.chunk.offset + (long)job.chunk.size - 1;
+                                long start = job.offset;
+                                long end = job.offset + job.chunk.size - 1;
                                 request.Headers.Range = new RangeHeaderValue(start, end);
                             }
 
@@ -1465,7 +1459,14 @@ namespace GogOssLibraryNS
                                             FileAccess.Write, FileShare.ReadWrite,
                                             bufferSize, FileOptions.Asynchronous | FileOptions.RandomAccess))
                                         {
-                                            outFs.Seek(job.offset, SeekOrigin.Begin);
+                                            if (job.manifestVersion == 1)
+                                            {
+                                                outFs.Seek(0, SeekOrigin.Begin);
+                                            }
+                                            else
+                                            {
+                                                outFs.Seek(job.offset, SeekOrigin.Begin);
+                                            }
                                             int bufferLength = buffer.Length;
                                             int bytesRead;
                                             while ((bytesRead = await inputStream
@@ -1599,7 +1600,7 @@ namespace GogOssLibraryNS
             var allItems = bigDepot.entries.ToList();
             if (allItems is { Count: > 0 })
             {
-                var depotDiffItems = allItems.Where(i => i.type == EntryType.Patch) .ToList();
+                var depotDiffItems = allItems.Where(i => i.type == EntryType.Patch).ToList();
                 if (depotDiffItems is { Count: > 0 })
                 {
                     logger.Info(
@@ -1858,7 +1859,7 @@ namespace GogOssLibraryNS
             var originalDepotJson = Serialization.ToJson(bigDepot);
 
             bool foundPatch = false;
-            GogDepot.Depot patchesDepot = new();
+            Dictionary<string, GogDepot.Depot> patchesDepots = new();
             if (matchingPluginTask.downloadProperties.downloadAction != DownloadAction.Install &&
                 matchingPluginTask.downloadItemType == DownloadItemType.Game && VcdiffPatch.CanLoad())
             {
@@ -1899,32 +1900,23 @@ namespace GogOssLibraryNS
                                         {
                                             foreach (var depotItem in depotManifest.depot.items)
                                             {
-                                                depotItem.product_id = depot.productId;
-                                                patchesDepot.items.Add(depotItem);
+                                                var searchedItem = bigDepot.entries.FirstOrDefault(i => i.path == depotItem.path_target);
+                                                if (searchedItem != null)
+                                                {
+                                                    long targetSize = 0;
+                                                    foreach (var chunk in searchedItem.chunks)
+                                                    {
+                                                        targetSize += chunk.size;
+                                                    }
+                                                    bigDepot.entries.Remove(searchedItem);
+                                                    var entry = GogOss.CreateBigDepotEntry(depotItem, depot.manifest, depot.productId, targetSize);
+                                                    bigDepot.entries.Add(entry);
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-                if (patchesDepot.items.Count > 0)
-                {
-                    foreach (var item in patchesDepot.items)
-                    {
-                        var searchedItem = bigDepot.entries.FirstOrDefault(i => i.path == item.path_target);
-                        if (searchedItem != null)
-                        {
-                            double targetSize = 0;
-                            foreach (var chunk in searchedItem.chunks)
-                            {
-                                targetSize += chunk.size;
-                            }
-                            item.target_size = targetSize;
-                            bigDepot.entries.Remove(searchedItem);
-                            var entry = GogOss.CreateBigDepotEntry(item, "", item.product_id);
-                            bigDepot.entries.Add(entry);
                         }
                     }
                 }

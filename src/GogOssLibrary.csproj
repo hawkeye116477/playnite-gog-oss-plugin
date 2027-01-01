@@ -102,9 +102,11 @@
     <Compile Include="LocalizationKeys.cs" />
     <Compile Include="Models\BigDepot.cs" />
     <Compile Include="Models\ComponentManifest.cs" />
+    <Compile Include="Models\GamesDownloadJob.cs" />
     <Compile Include="Models\GogBuildsData.cs" />
     <Compile Include="Models\GogDepot.cs" />
     <Compile Include="Models\LibraryGameDetailsResponse.cs" />
+    <Compile Include="Models\OldBigDepot.cs" />
     <Compile Include="Models\OverlayInstalled.cs" />
     <Compile Include="Models\PatchResponse.cs" />
     <Compile Include="Models\GogOwned.cs" />

@@ -5,6 +5,7 @@ namespace GogOssLibraryNS.Models
     // BigDepot v2
     public class BigDepot
     {
+        public int bigDepotVersion { get; set; } = 2;
         public string overlayVersion { get; set; }
         public string webVersion { get; set; }
         public List<BigDepotEntry> entries { get; set; } = new();
