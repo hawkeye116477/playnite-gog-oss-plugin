@@ -17,7 +17,7 @@ namespace GogOssLibraryNS.Models
         public class Item
         {
             public string path { get; set; } = "";
-            public List<Chunk> chunks { get; set; } = new List<Chunk>();
+            public List<Chunk> chunks { get; set; }
             public string type { get; set; } = "";
             public List<string> flags { get; set; }
             public string sha256 { get; set; }

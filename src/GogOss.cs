@@ -510,10 +510,10 @@ namespace GogOssLibraryNS
                 };
                 foreach (var sfcChunk in sfcContainerByHash.Value.chunks)
                 {
-                    sfcEntry.chunks.Add(new GogDepot.Chunk
+                    sfcEntry.chunks.Add(new BigDepot.Chunk
                     {
-                        compressedMd5 = sfcChunk.compressedMd5,
-                        md5 = sfcChunk.md5,
+                        compressedChecksum = sfcChunk.compressedMd5,
+                        checksum = sfcChunk.md5,
                         size = sfcChunk.size,
                         compressedSize = sfcChunk.compressedSize,
                     });
@@ -527,12 +527,12 @@ namespace GogOssLibraryNS
             {
                 foreach (var oldFile in oldFiles)
                 {
-                    var eType = EntryType.File;
+                    var eType = BigDepot.EntryType.File;
                     if (oldFile.directory == true)
                     {
-                        eType = EntryType.Directory;
+                        eType = BigDepot.EntryType.Directory;
                     }
-                    var entry = new BigDepotEntry
+                    var entry = new BigDepot.Entry
                     {
                         checksum = oldFile.hash,
                         chunks = null,
@@ -564,7 +564,7 @@ namespace GogOssLibraryNS
             {
                 foreach (var oldItem in oldItems)
                 {
-                    var entry = new BigDepotEntry
+                    var entry = new BigDepot.Entry
                     {
                         redistTargetDir = oldItem.redistTargetDir,
                         flags = oldItem.flags,
@@ -573,32 +573,32 @@ namespace GogOssLibraryNS
                     };
 
                     var checksum = oldItem.md5;
-                    var checksumType = ChecksumAlgorithm.md5;
+                    var checksumType = BigDepot.ChecksumAlgorithm.md5;
                     if (string.IsNullOrEmpty(checksum))
                     {
                         checksum = oldItem.sha256;
-                        checksumType = ChecksumAlgorithm.sha256;
+                        checksumType = BigDepot.ChecksumAlgorithm.sha256;
                     }
                     if (string.IsNullOrEmpty(checksum) && oldItem.chunks.Count == 1)
                     {
-                        entry.checksum = entry.chunks[0].md5;
-                        entry.checksumAlgorithm = ChecksumAlgorithm.md5;
+                        entry.checksum = entry.chunks[0].checksum;
+                        entry.checksumAlgorithm = entry.chunks[0].checksumAlgorithm;
                     }
 
                     entry.checksum = checksum;
                     entry.checksumAlgorithm = checksumType;
-                    var eType = EntryType.File;
+                    var eType = BigDepot.EntryType.File;
                     if (string.Equals(oldItem.type ?? "", "DepotDiff", StringComparison.OrdinalIgnoreCase))
                     {
-                        eType = EntryType.Patch;
-                        entry.patchInfo = new PatchInfo
+                        eType = BigDepot.EntryType.Patch;
+                        entry.patchInfo = new BigDepot.PatchInfo
                         {
-                            source = new PatchInfo.PatchSource
+                            source = new BigDepot.PatchInfo.PatchSource
                             {
                                 path = oldItem.path_source,
                                 checksum = oldItem.md5_source,
                             },
-                            target = new PatchInfo.PatchTarget()
+                            target = new BigDepot.PatchInfo.PatchTarget()
                             {
                                 path = oldItem.path_target,
                                 checksum = oldItem.md5_target,
@@ -607,7 +607,7 @@ namespace GogOssLibraryNS
                     }
                     else if (string.Equals(oldItem.type ?? "", "DepotDirectory", StringComparison.OrdinalIgnoreCase))
                     {
-                        eType = EntryType.Directory;
+                        eType = BigDepot.EntryType.Directory;
                     }
                     entry.type = eType;
                     entry.totalCompressedSize = oldItem.chunks.Sum(i => i.compressedSize);
@@ -616,11 +616,11 @@ namespace GogOssLibraryNS
 
                     foreach (var oldChunk in oldItem.chunks)
                     {
-                        var newChunk = new GogDepot.Chunk
+                        var newChunk = new BigDepot.Chunk
                         {
-                            compressedMd5 = oldChunk.compressedMd5,
+                            compressedChecksum = oldChunk.compressedMd5,
                             compressedSize = oldChunk.compressedSize,
-                            md5 = oldChunk.md5,
+                            checksum = oldChunk.md5,
                             size = oldChunk.size
                         };
                         entry.chunks.Add(newChunk);
@@ -648,7 +648,7 @@ namespace GogOssLibraryNS
             var installedDepotPath = Path.Combine(installedInfo.install_path, ".manifest_oss");
             var installedDepotFile = Path.Combine(installedDepotPath, "bigDepot.json");
             bool correctJson = false;
-            
+
             if (File.Exists(installedDepotFile))
             {
                 var content = FileSystem.ReadFileAsStringSafe(installedDepotFile);
@@ -669,7 +669,7 @@ namespace GogOssLibraryNS
                     }
                 }
             }
-            
+
 
             if (!correctJson)
             {
@@ -693,41 +693,56 @@ namespace GogOssLibraryNS
             return bigDepot;
         }
 
-        public static BigDepotEntry CreateBigDepotEntry(GogDepot.Item depotItem, string depotHash, string productId, long targetSize = 0)
+        public static BigDepot.Entry CreateBigDepotEntry(GogDepot.Item depotItem, string depotHash, string productId, long targetSize = 0)
         {
             if (depotItem.sfcRef != null)
             {
                 depotItem.sfcRef.depotHash = depotHash;
             }
 
-            var entry = new BigDepotEntry();
+            var entry = new BigDepot.Entry();
             var checksum = depotItem.md5;
-            var checksumType = ChecksumAlgorithm.md5;
+            var checksumType = BigDepot.ChecksumAlgorithm.md5;
             if (string.IsNullOrEmpty(checksum))
             {
                 checksum = depotItem.sha256;
-                checksumType = ChecksumAlgorithm.sha256;
+                checksumType = BigDepot.ChecksumAlgorithm.sha256;
             }
 
             entry.checksum = checksum;
             entry.checksumAlgorithm = checksumType;
-            entry.chunks = depotItem.chunks;
+
+            if (depotItem.chunks?.Count > 0)
+            {
+                entry.chunks = new();
+                foreach (var chunk in depotItem.chunks)
+                {
+                    var bigDepotChunk = new BigDepot.Chunk();
+                    entry.chunks.Add(new BigDepot.Chunk
+                    {
+                        checksum = chunk.md5,
+                        compressedChecksum = chunk.compressedMd5,
+                        compressedSize = chunk.compressedSize,
+                        size = chunk.size
+                    });
+                }
+            }
             entry.flags = depotItem.flags;
             entry.path = depotItem.path.TrimStart('/', '\\');
             entry.productId = productId;
 
-            var eType = EntryType.File;
+            var eType = BigDepot.EntryType.File;
             if (string.Equals(depotItem.type ?? "", "DepotDiff", StringComparison.OrdinalIgnoreCase))
             {
-                eType = EntryType.Patch;
-                entry.patchInfo = new PatchInfo
+                eType = BigDepot.EntryType.Patch;
+                entry.patchInfo = new BigDepot.PatchInfo
                 {
-                    source = new PatchInfo.PatchSource
+                    source = new BigDepot.PatchInfo.PatchSource
                     {
                         path = depotItem.path_source,
                         checksum = depotItem.md5_source,
                     },
-                    target = new PatchInfo.PatchTarget()
+                    target = new BigDepot.PatchInfo.PatchTarget()
                     {
                         path = depotItem.path_target,
                         checksum = depotItem.md5_target,
@@ -737,7 +752,7 @@ namespace GogOssLibraryNS
             }
             else if (string.Equals(depotItem.type ?? "", "DepotDirectory", StringComparison.OrdinalIgnoreCase))
             {
-                eType = EntryType.Directory;
+                eType = BigDepot.EntryType.Directory;
             }
 
             var knownTypes = new List<string> { "DepotDirectory", "DepotFile", "DepotDiff" };
@@ -763,8 +778,8 @@ namespace GogOssLibraryNS
                 entry.totalSize = depotItem.chunks.Sum(i => i.size);
                 if (entry.checksum.IsNullOrEmpty() && depotItem.chunks.Count == 1)
                 {
-                    entry.checksum = entry.chunks[0].md5;
-                    entry.checksumAlgorithm = ChecksumAlgorithm.md5;
+                    entry.checksum = entry.chunks[0].checksum;
+                    entry.checksumAlgorithm = BigDepot.ChecksumAlgorithm.md5;
                 }
             }
             return entry;
@@ -807,7 +822,7 @@ namespace GogOssLibraryNS
                 foreach (var singleDepotHash in depotHash.Value)
                 {
                     var depotManifest = await gogDownloadApi.GetDepotInfo(singleDepotHash, taskData, metaManifest.version);
-                    if (depotManifest.depot.items.Count > 0)
+                    if (depotManifest.depot.items?.Count > 0)
                     {
                         foreach (var depotItem in depotManifest.depot.items)
                         {
@@ -821,12 +836,23 @@ namespace GogOssLibraryNS
                         bigDepot.sfcContainers ??= new List<BigDepot.SmallFilesContainer>();
                         var sfcEntry = new BigDepot.SmallFilesContainer
                         {
-                            chunks = depotManifest.depot.smallFilesContainer.chunks,
                             depotHash = singleDepotHash,
                             productId = depotHash.Key,
                             totalCompressedSize = depotManifest.depot.smallFilesContainer.chunks.Sum(i => i.compressedSize),
-                            totalSize = depotManifest.depot.smallFilesContainer.chunks.Sum(i => i.size)
+                            totalSize = depotManifest.depot.smallFilesContainer.chunks.Sum(i => i.size),
+                            chunks = new()
                         };
+                        foreach (var chunk in depotManifest.depot.smallFilesContainer.chunks)
+                        {
+                            var bigDepotChunk = new BigDepot.Chunk();
+                            sfcEntry.chunks.Add(new BigDepot.Chunk
+                            {
+                                checksum = chunk.md5,
+                                compressedChecksum = chunk.compressedMd5,
+                                compressedSize = chunk.compressedSize,
+                                size = chunk.size
+                            });
+                        }
                         bigDepot.sfcContainers.Add(sfcEntry);
                     }
 
@@ -834,13 +860,13 @@ namespace GogOssLibraryNS
                     {
                         foreach (var depotFile in depotManifest.depot.files)
                         {
-                            var entry = new BigDepotEntry
+                            var entry = new BigDepot.Entry
                             {
                                 productId = depotHash.Key,
                                 checksum = depotFile.hash,
-                                checksumAlgorithm = ChecksumAlgorithm.md5,
+                                checksumAlgorithm = BigDepot.ChecksumAlgorithm.md5,
                                 path = depotFile.path.TrimStart('/', '\\'),
-                                v1FileInfo = new BigDepotEntry.BigDepotFilev1
+                                v1FileInfo = new BigDepot.Entry.BigDepotFilev1
                                 {
                                     offset = depotFile.offset,
                                     url = depotFile.url
@@ -860,10 +886,10 @@ namespace GogOssLibraryNS
 
                             entry.flags = flags;
 
-                            var eType = EntryType.File;
+                            var eType = BigDepot.EntryType.File;
                             if (depotFile.directory == true)
                             {
-                                eType = EntryType.Directory;
+                                eType = BigDepot.EntryType.Directory;
                             }
 
                             entry.type = eType;
@@ -918,12 +944,12 @@ namespace GogOssLibraryNS
                 var extrasManifest = await GetExtras(taskData.gameID.Split('_')[0]);
                 var extraId = taskData.gameID.Split('_')[1];
                 var matchingExtra = extrasManifest.FirstOrDefault(e => e.ManualUrl.Contains(extraId));
-                var entry = new BigDepotEntry
+                var entry = new BigDepot.Entry
                 {
-                    type = EntryType.File,
+                    type = BigDepot.EntryType.File,
                     productId = taskData.gameID,
                     path = "/",
-                    v1FileInfo = new BigDepotEntry.BigDepotFilev1
+                    v1FileInfo = new BigDepot.Entry.BigDepotFilev1
                     {
                         url = $"https://www.gog.com{matchingExtra.ManualUrl}"
                     },
@@ -943,16 +969,16 @@ namespace GogOssLibraryNS
                         var newAsset = versionInfoContent.Assets.FirstOrDefault(a => a.Browser_download_url == assetUrl);
                         if (newAsset != null)
                         {
-                            var entry = new BigDepotEntry
+                            var entry = new BigDepot.Entry
                             {
-                                type = EntryType.File,
+                                type = BigDepot.EntryType.File,
                                 productId = taskData.gameID,
                                 path = "/",
-                                v1FileInfo = new BigDepotEntry.BigDepotFilev1
+                                v1FileInfo = new BigDepot.Entry.BigDepotFilev1
                                 {
                                     url = assetUrl
                                 },
-                                checksumAlgorithm = ChecksumAlgorithm.sha256,
+                                checksumAlgorithm = BigDepot.ChecksumAlgorithm.sha256,
                                 checksum = newAsset.Digest.Replace("sha256:", ""),
                                 totalCompressedSize = (long)taskData.downloadSizeNumber,
                             };
@@ -1066,23 +1092,23 @@ namespace GogOssLibraryNS
 
                     foreach (var file in componentManifest.files)
                     {
-                        var entry = new BigDepotEntry
+                        var entry = new BigDepot.Entry
                         {
                             checksum = file.hash,
-                            checksumAlgorithm = ChecksumAlgorithm.md5,
+                            checksumAlgorithm = BigDepot.ChecksumAlgorithm.md5,
                             path = file.path,
                             productId = "galaxy-overlay"
                         };
                         entry.totalCompressedSize = entry.totalSize = file.size;
-                        entry.v1FileInfo = new BigDepotEntry.BigDepotFilev1
+                        entry.v1FileInfo = new BigDepot.Entry.BigDepotFilev1
                         {
                             url = $"{componentManifest.baseURI}/{file.resource}"
                         };
-                        depotManifest.entries ??= new List<BigDepotEntry>();
+                        depotManifest.entries ??= new List<BigDepot.Entry>();
                         depotManifest.entries.Add(entry);
                     }
                 }
-                
+
                 if (!Directory.Exists(cachePath))
                 {
                     Directory.CreateDirectory(cachePath);

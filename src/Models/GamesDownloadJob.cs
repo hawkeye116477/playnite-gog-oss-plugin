@@ -4,7 +4,7 @@ namespace GogOssLibraryNS.Models
 {
     public class GamesDownloadJob
     {
-        public GamesDownloadJob(string filePath, long offset, GogDepot.Chunk chunk, DepotFileType depotFileType, string productId, int manifestVersion, long fileSize, int totalChunks, string url)
+        public GamesDownloadJob(string filePath, long offset, BigDepot.Chunk chunk, DepotFileType depotFileType, string productId, int manifestVersion, long fileSize, int totalChunks, string url)
         {
             this.filePath = filePath;
             this.offset = offset;
@@ -19,7 +19,7 @@ namespace GogOssLibraryNS.Models
 
         public string filePath { get; set; }
         public long offset { get; set; }
-        public GogDepot.Chunk chunk { get; set; }
+        public BigDepot.Chunk chunk { get; set; }
         public DepotFileType depotFileType { get; set; }
         public string productId { get; set; }
         public int manifestVersion { get; set; }
