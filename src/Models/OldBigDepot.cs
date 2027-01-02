@@ -46,6 +46,7 @@ namespace GogOssLibraryNS.Models
             public string path { get; set; } = "";
             public long size { get; set; }
             public bool support { get; set; } = false;
+            public bool executable { get; set; } = false;
             public string product_id { get; set; }
             public bool? directory { get; set; }
         }

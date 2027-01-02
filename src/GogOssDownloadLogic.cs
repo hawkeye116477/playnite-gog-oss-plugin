@@ -1908,9 +1908,11 @@ namespace GogOssLibraryNS
                                                     {
                                                         targetSize += chunk.size;
                                                     }
-                                                    bigDepot.entries.Remove(searchedItem);
                                                     var entry = GogOss.CreateBigDepotEntry(depotItem, depot.manifest, depot.productId, targetSize);
-                                                    bigDepot.entries.Add(entry);
+                                                    if (File.Exists(RelativePath.Get(wantedUnifiedTask.fullInstallPath, entry.patchInfo.source.path)))
+                                                    {
+                                                        bigDepot.entries.Add(entry);
+                                                    }
                                                 }
                                             }
                                         }
@@ -2047,7 +2049,7 @@ namespace GogOssLibraryNS
 
                         if (bigDepot.entries.Count > 0)
                         {
-                            var itemsMap = bigDepot.entries.Where(i => !string.IsNullOrEmpty(i.path) && i.type != EntryType.Patch && (i.chunks?.Sum(c => (long)c.size) > 0 || i.totalSize > 0)).ToDictionary(i => i.path, i => i);
+                            var itemsMap = bigDepot.entries.Where(i => !string.IsNullOrEmpty(i.path) && i.type != EntryType.Patch && (i.chunks?.Sum(c => c.size) > 0 || i.totalSize > 0)).ToDictionary(i => i.path, i => i);
                             var patchesMap = bigDepot.entries.Where(p => p.type == EntryType.Patch)
                                                          .ToDictionary(p => p.patchInfo.source.path, p => p);
 
@@ -2125,12 +2127,14 @@ namespace GogOssLibraryNS
                                                     {
                                                     }
                                                     bigDepot.entries.Remove(searchedPatchItem);
-                                                    // var bigDepotItem = bigDepot.entries.FirstOrDefault(i =>
-                                                    //     i.path == searchedPatchItem.patchInfo.source.path);
-                                                    // if (bigDepotItem != null)
-                                                    // {
-                                                    //     bigDepot.entries.Add(bigDepotItem);
-                                                    // }
+                                                }
+                                                else
+                                                {
+                                                    var nonPatch = bigDepot.entries.FirstOrDefault(i => i.path == searchedPatchItem.patchInfo.target.path);
+                                                    if (nonPatch != null)
+                                                    {
+                                                        bigDepot.entries.Remove(nonPatch);
+                                                    }
                                                 }
                                             }
                                             if (itemsMap.TryGetValue(relativePath, out var searchedItem))
@@ -2346,7 +2350,7 @@ namespace GogOssLibraryNS
                     };
                     var installedDepotPath = Path.Combine(overlayInstalledInfo.install_path, ".manifest_oss");
                     DirectoryInfo installedDepotPathInfo = Directory.CreateDirectory(installedDepotPath);
-                    installedDepotPathInfo.Attributes = FileAttributes.Hidden;
+                    installedDepotPathInfo.Attributes = FileAttributes.Directory | FileAttributes.Hidden;
                     var installedDepotFile = Path.Combine(installedDepotPath, "bigDepot.json");
                     if (File.Exists(installedDepotFile))
                     {

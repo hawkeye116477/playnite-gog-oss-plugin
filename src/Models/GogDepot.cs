@@ -36,8 +36,9 @@ namespace GogOssLibraryNS.Models
             public string url { get; set; }
             public string path { get; set; } = "";
             public long size { get; set; }
-            public bool support { get; set; } = false;
+            public bool? support { get; set; }
             public bool? directory { get; set; }
+            public bool? executable { get; set; }
         }
 
         public class sfcRef

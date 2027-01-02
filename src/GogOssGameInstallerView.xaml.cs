@@ -1,4 +1,12 @@
-﻿using System;
+﻿using CommonPlugin;
+using CommonPlugin.Enums;
+using GogOssLibraryNS.Enums;
+using GogOssLibraryNS.Models;
+using GogOssLibraryNS.Services;
+using Linguini.Shared.Types.Bundle;
+using Playnite.SDK;
+using Playnite.SDK.Data;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -7,14 +15,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using CommonPlugin;
-using CommonPlugin.Enums;
-using GogOssLibraryNS.Enums;
-using GogOssLibraryNS.Models;
-using GogOssLibraryNS.Services;
-using Linguini.Shared.Types.Bundle;
-using Playnite.SDK;
-using Playnite.SDK.Data;
 using UnifiedDownloadManagerApiNS;
 
 namespace GogOssLibraryNS

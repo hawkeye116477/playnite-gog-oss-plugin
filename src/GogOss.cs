@@ -1,17 +1,17 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
-using CliWrap;
+﻿using CliWrap;
 using GogOssLibraryNS.Enums;
 using GogOssLibraryNS.Models;
 using GogOssLibraryNS.Services;
 using Playnite.Common;
 using Playnite.SDK;
 using Playnite.SDK.Data;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
 using WindowsShortcutFactory;
 
 namespace GogOssLibraryNS
@@ -491,6 +491,157 @@ namespace GogOssLibraryNS
             }
         }
 
+        public static BigDepot ConvertOldBigDepot(OldBigDepot.Depot oldBigDepot)
+        {
+            BigDepot bigDepot = new()
+            {
+                entries = new(),
+                overlayVersion = oldBigDepot.overlayVersion,
+                webVersion = oldBigDepot.webVersion,
+                sfcContainers = new()
+            };
+            foreach (var sfcContainerByHash in oldBigDepot.sfcContainersByHash)
+            {
+                var sfcEntry = new BigDepot.SmallFilesContainer
+                {
+                    chunks = new(),
+                    depotHash = sfcContainerByHash.Key,
+                    productId = sfcContainerByHash.Value.product_id,
+                };
+                foreach (var sfcChunk in sfcContainerByHash.Value.chunks)
+                {
+                    sfcEntry.chunks.Add(new GogDepot.Chunk
+                    {
+                        compressedMd5 = sfcChunk.compressedMd5,
+                        md5 = sfcChunk.md5,
+                        size = sfcChunk.size,
+                        compressedSize = sfcChunk.compressedSize,
+                    });
+                }
+                sfcEntry.totalCompressedSize = sfcContainerByHash.Value.chunks.Sum(i => i.compressedSize);
+                sfcEntry.totalSize = sfcContainerByHash.Value.chunks.Sum(i => i.size);
+                bigDepot.sfcContainers.Add(sfcEntry);
+            }
+            var oldFiles = oldBigDepot.files;
+            if (oldFiles?.Count > 0)
+            {
+                foreach (var oldFile in oldFiles)
+                {
+                    var eType = EntryType.File;
+                    if (oldFile.directory == true)
+                    {
+                        eType = EntryType.Directory;
+                    }
+                    var entry = new BigDepotEntry
+                    {
+                        checksum = oldFile.hash,
+                        chunks = null,
+                        flags = new List<string>(),
+                        path = oldFile.path.TrimStart('/', '\\'),
+                        productId = oldFile.product_id,
+                        totalCompressedSize = oldFile.size,
+                        totalSize = oldFile.size,
+                        v1FileInfo = new()
+                        {
+                            offset = oldFile.offset,
+                            url = oldFile.url
+                        },
+                        type = eType
+                    };
+                    if (oldFile.support)
+                    {
+                        entry.flags.Add("support");
+                    }
+                    if (oldFile.executable)
+                    {
+                        entry.flags.Add("executable");
+                    }
+                    bigDepot.entries.Add(entry);
+                }
+            }
+            var oldItems = oldBigDepot.items;
+            if (oldItems?.Count > 0)
+            {
+                foreach (var oldItem in oldItems)
+                {
+                    var entry = new BigDepotEntry
+                    {
+                        redistTargetDir = oldItem.redistTargetDir,
+                        flags = oldItem.flags,
+                        path = oldItem.path.TrimStart('/', '\\'),
+                        productId = oldItem.product_id
+                    };
+
+                    var checksum = oldItem.md5;
+                    var checksumType = ChecksumAlgorithm.md5;
+                    if (string.IsNullOrEmpty(checksum))
+                    {
+                        checksum = oldItem.sha256;
+                        checksumType = ChecksumAlgorithm.sha256;
+                    }
+                    if (string.IsNullOrEmpty(checksum) && oldItem.chunks.Count == 1)
+                    {
+                        entry.checksum = entry.chunks[0].md5;
+                        entry.checksumAlgorithm = ChecksumAlgorithm.md5;
+                    }
+
+                    entry.checksum = checksum;
+                    entry.checksumAlgorithm = checksumType;
+                    var eType = EntryType.File;
+                    if (string.Equals(oldItem.type ?? "", "DepotDiff", StringComparison.OrdinalIgnoreCase))
+                    {
+                        eType = EntryType.Patch;
+                        entry.patchInfo = new PatchInfo
+                        {
+                            source = new PatchInfo.PatchSource
+                            {
+                                path = oldItem.path_source,
+                                checksum = oldItem.md5_source,
+                            },
+                            target = new PatchInfo.PatchTarget()
+                            {
+                                path = oldItem.path_target,
+                                checksum = oldItem.md5_target,
+                            },
+                        };
+                    }
+                    else if (string.Equals(oldItem.type ?? "", "DepotDirectory", StringComparison.OrdinalIgnoreCase))
+                    {
+                        eType = EntryType.Directory;
+                    }
+                    entry.type = eType;
+                    entry.totalCompressedSize = oldItem.chunks.Sum(i => i.compressedSize);
+                    entry.totalSize = oldItem.chunks.Sum(i => i.size);
+                    entry.chunks = new();
+
+                    foreach (var oldChunk in oldItem.chunks)
+                    {
+                        var newChunk = new GogDepot.Chunk
+                        {
+                            compressedMd5 = oldChunk.compressedMd5,
+                            compressedSize = oldChunk.compressedSize,
+                            md5 = oldChunk.md5,
+                            size = oldChunk.size
+                        };
+                        entry.chunks.Add(newChunk);
+                    }
+
+                    if (oldItem.sfcRef != null)
+                    {
+                        entry.sfcRef = new()
+                        {
+                            depotHash = oldItem.sfcRef.depotHash,
+                            offset = oldItem.sfcRef.offset,
+                            size = oldItem.sfcRef.size
+                        };
+                    }
+                    bigDepot.entries.Add(entry);
+                }
+            }
+            return bigDepot;
+        }
+
+
         public static async Task<BigDepot> GetInstalledBigDepot(Installed installedInfo, string gameId)
         {
             BigDepot bigDepot = new();
@@ -498,21 +649,23 @@ namespace GogOssLibraryNS
             var installedDepotFile = Path.Combine(installedDepotPath, "bigDepot.json");
             bool correctJson = false;
             
-            var installedDepotFileV1 = Path.Combine(installedDepotPath, "bigDepot.json");
-            if (File.Exists(installedDepotFileV1))
-            {
-                correctJson = false;
-            }
-            
             if (File.Exists(installedDepotFile))
             {
                 var content = FileSystem.ReadFileAsStringSafe(installedDepotFile);
                 if (!content.IsNullOrWhiteSpace() && Serialization.TryFromJson(content, out BigDepot newBigDepot))
                 {
-                    if (newBigDepot != null)
+                    if (newBigDepot != null && bigDepot.bigDepotVersion == 2 && bigDepot.entries.Count > 0)
                     {
                         correctJson = true;
                         bigDepot = newBigDepot;
+                    }
+                    else if (Serialization.TryFromJson(content, out OldBigDepot.Depot oldBigDepot) && (oldBigDepot.files.Count > 0 || oldBigDepot.items.Count > 0))
+                    {
+                        if (oldBigDepot != null)
+                        {
+                            correctJson = true;
+                            bigDepot = ConvertOldBigDepot(oldBigDepot);
+                        }
                     }
                 }
             }
@@ -587,6 +740,12 @@ namespace GogOssLibraryNS
                 eType = EntryType.Directory;
             }
 
+            var knownTypes = new List<string> { "DepotDirectory", "DepotFile", "DepotDiff" };
+            if (!knownTypes.Contains(depotItem.type))
+            {
+                logger.Warn($"Depot type {depotItem.type} isn't supported. Please report that.");
+            }
+
             if (depotItem.sfcRef != null)
             {
                 entry.sfcRef = new GogDepot.sfcRef
@@ -632,7 +791,10 @@ namespace GogOssLibraryNS
                 }
             }
 
-            BigDepot bigDepot = new();
+            BigDepot bigDepot = new()
+            {
+                bigDepotVersion = 2
+            };
 
             var metaManifest = new GogGameMetaManifest();
             if (taskData.downloadItemType is DownloadItemType.Game or DownloadItemType.Dependency)
@@ -687,9 +849,13 @@ namespace GogOssLibraryNS
                                 totalSize = depotFile.size,
                             };
                             var flags = new List<string>();
-                            if (depotFile.support)
+                            if (depotFile.support == true)
                             {
                                 flags.Add("support");
+                            }
+                            if (depotFile.executable == true)
+                            {
+                                flags.Add("executable");
                             }
 
                             entry.flags = flags;
@@ -705,46 +871,45 @@ namespace GogOssLibraryNS
                         }
                     }
                 }
+            }
 
-                if (taskData.downloadItemType is DownloadItemType.Game or DownloadItemType.Dependency)
+            if (taskData.downloadItemType is DownloadItemType.Game or DownloadItemType.Dependency)
+            {
+                var depots = metaManifest.depots;
+                if (metaManifest.version == 1)
                 {
-                    var depots = metaManifest.depots;
-                    if (metaManifest.version == 1)
-                    {
-                        depots = metaManifest.product.depots;
-                    }
+                    depots = metaManifest.product.depots;
+                }
 
-                    foreach (var depot in depots)
+                foreach (var depot in depots)
+                {
+                    if (!depot.redist.IsNullOrEmpty() && !depot.targetDir.IsNullOrEmpty())
                     {
-                        if (!depot.redist.IsNullOrEmpty() && !depot.targetDir.IsNullOrEmpty())
+                        var dependManifest = await GogDownloadApi.GetRedistInfo(depot.redist);
+                        var dependData = new DownloadManagerData.Download
                         {
-                            var dependManifest = await GogDownloadApi.GetRedistInfo(depot.redist);
-                            var dependData = new DownloadManagerData.Download
+                            gameID = depot.redist,
+                            downloadItemType = DownloadItemType.Dependency,
+                            downloadProperties = new DownloadProperties
                             {
-                                gameID = depot.redist,
-                                downloadItemType = DownloadItemType.Dependency,
-                                downloadProperties = new DownloadProperties
-                                {
-                                    os = taskData.downloadProperties.os,
-                                }
-                            };
+                                os = taskData.downloadProperties.os,
+                            }
+                        };
 
-                            var depotManifest = await gogDownloadApi.GetDepotInfo(dependManifest.manifest, dependData);
-                            if (depotManifest.depot.items?.Count > 0)
+                        var depotManifest = await gogDownloadApi.GetDepotInfo(dependManifest.manifest, dependData);
+                        if (depotManifest.depot.items?.Count > 0)
+                        {
+                            foreach (var depotItem in depotManifest.depot.items)
                             {
-                                foreach (var depotItem in depotManifest.depot.items)
-                                {
-                                    var entry = CreateBigDepotEntry(depotItem, depot.manifest, depotHash.Key);
-                                    entry.redistTargetDir = depot.targetDir;
-                                    bigDepot.entries.Add(entry);
-                                }
+                                var entry = CreateBigDepotEntry(depotItem, depot.manifest, depot.productId);
+                                entry.redistTargetDir = depot.targetDir;
+                                bigDepot.entries.Add(entry);
                             }
                         }
                     }
                 }
             }
-            
-            if (taskData.downloadItemType == DownloadItemType.Overlay)
+            else if (taskData.downloadItemType == DownloadItemType.Overlay)
             {
                 bigDepot = await GetOverlayManifest();
             }
